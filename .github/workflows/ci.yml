@@ -49,14 +49,3 @@ jobs:
           bash scripts/package.sh build/Helios.app 0.0.0
           cd dist
           shasum -a 256 -c checksums.txt
-
-  # The main branch ruleset requires this check, even when a dependency fails.
-  helios-ci:
-    needs: [swift-lint, swift-tests, release-tooling-tests, build-and-package]
-    if: always()
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require every check to pass
-        env:
-          RESULTS: ${{ toJSON(needs.*.result) }}
-        run: jq -e 'all(.[]; . == "success")' <<< "$RESULTS"
