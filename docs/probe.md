@@ -8,8 +8,9 @@ is unsandboxed and runs without elevated privileges.
 
 Run `python3 scripts/probe-worktrees.py` with Git, Cargo and rustc on PATH
 to build two temporary worktrees offline alongside an unrelated Python task.
-The script checks that each compiler appears under the correct Cargo invocation
-and that the separate Python runtime remains unattributed.
+The script checks that both worktrees appear under one project, each compiler
+appears under the correct Cargo invocation and the separate Python runtime
+remains unattributed.
 
 On macOS 27.2.1 both compiler processes resolved to their own checkout.
 Unrestricted ancestry initially assigned Python to the launching shell's
@@ -18,9 +19,24 @@ One run sampled 556–566 processes in 5–15 ms per pass, excluding output.
 Unreadable counts include processes outside our user when identity lookup
 fails. They are not a count of missed build processes.
 
+## Projects and worktrees
+
+The probe groups active checkouts by their canonical shared Git directory.
+Project totals sum each worktree's CPU (including the estimated portion once),
+missing baselines and footprint. A project with just its main checkout active
+uses one row. A linked checkout is shown under its project even when the main
+checkout is idle.
+
+For linked checkouts Helios follows the `.git` file and `commondir`, checking
+that the administrative `gitdir` points back to the checkout. Relative paths
+are resolved from the file containing them. Stale links stay isolated. Clones
+and submodules have independent Git directories, regardless of folder names.
+Discovery is cached per snapshot and does not run Git or enumerate inactive
+worktrees.
+
 ## Workload grouping
 
-The default view groups processes by worktree and invocation. Add `--processes`
+Each worktree groups processes by invocation. Add `--processes`
 to include each PID, executable name, CPU, footprint and attribution evidence:
 
 ```sh

@@ -25,7 +25,7 @@ package struct Activity {
 package struct Monitor {
   private var previous: [Int32: Sample] = [:]
   private var boundary: UInt64?
-  private var accounted: [Int32: (root: String, ticks: UInt64)] = [:]
+  private var accounted: [Int32: (checkout: GitCheckout, ticks: UInt64)] = [:]
   private var recentBuildWork = false
   package private(set) var activity = Activity(building: false, developing: false)
 
@@ -61,14 +61,16 @@ package struct Monitor {
       }
     }
 
-    var next: [Int32: (root: String, ticks: UInt64)] = [:]
+    var next: [Int32: (checkout: GitCheckout, ticks: UInt64)] = [:]
     builds: for (driver, members) in trees {
-      guard let build = readings[driver], let root = build.association.root else { continue }
+      guard let build = readings[driver], let checkout = build.association.checkout else {
+        continue
+      }
       let continuing = previous[driver]?.start == build.sample.start
       var total: UInt64 = 0
       var live: UInt64 = 0
       for pid in members {
-        guard let row = readings[pid], row.association.root == root else { continue builds }
+        guard let row = readings[pid], row.association.checkout == checkout else { continue builds }
         // An outer driver eventually inherits the whole subtree, including
         // grandchildren. Count each live process and its reaped children once.
         total += row.sample.ticks + row.sample.childTicks
@@ -78,16 +80,17 @@ package struct Monitor {
         }
       }
       if !continuing {
-        next[driver] = (root, total)
+        next[driver] = (checkout, total)
         continue
       }
       // Don't restart recovery mid-build after a conflicting worktree or a
       // missing baseline. A delayed reap could otherwise replay observed CPU.
-      guard let prior = accounted[driver], prior.root == root, let interval = build.delta?.elapsed
+      guard let prior = accounted[driver], prior.checkout == checkout,
+        let interval = build.delta?.elapsed
       else { continue }
       // Hold the high-water mark across the gap between child exit and wait().
       let alreadyCounted = prior.ticks + live
-      next[driver] = (root, max(total, alreadyCounted))
+      next[driver] = (checkout, max(total, alreadyCounted))
       if total > alreadyCounted {
         readings[driver]?.recoveredCPU = 100 * Double(total - alreadyCounted) / Double(interval)
       }

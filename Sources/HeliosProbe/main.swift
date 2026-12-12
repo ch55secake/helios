@@ -34,29 +34,42 @@ for _ in 0..<max(1, iterations) {
   let start = ContinuousClock.now
   let snapshot = try Snapshot()
   let readings = monitor.observe(snapshot)
-  let groups = WorktreeSummary.group(readings)
+  let projects = ProjectSummary.group(readings)
   print(
     "Sampled \(snapshot.samples.count), delay \(interval)s, unreadable/exited \(snapshot.unreadable), missing cwd \(snapshot.missingDirectory), elapsed \(start.duration(to: .now))"
   )
-  for group in groups {
-    print("\(group.root ?? "Unattributed")  \(describe(group.usage))")
-    for workload in group.workloads {
-      let count = workload.processes.count
-      let driver = workload.leader.map { " [\($0.pid)]" } ?? ""
-      let title = workload.label.title + driver
-      let size = "\(count) \(count == 1 ? "process" : "processes")"
-      print("  \(title) · \(size)  \(describe(workload.usage))")
-      guard showProcesses else { continue }
-      for row in workload.processes {
-        let sample = row.sample
-        let value = row.cpu.map { String(format: "%.1f%%", $0) } ?? "—"
-        let recovered =
-          row.recoveredCPU > 0
-          ? String(format: "; +%.1f%% estimated exited children", row.recoveredCPU) : ""
-        print(
-          "    \(sample.pid) \(sample.name) \(value) \(sample.footprint / 1_048_576) MiB [\(row.association.reason)\(recovered)]"
-        )
-      }
+  for project in projects {
+    let count = project.worktrees.count
+    var indent = ""
+    if let path = project.id?.path, count > 1 || path != project.worktrees.first?.root {
+      let size = "\(count) active \(count == 1 ? "worktree" : "worktrees")"
+      print("Project \(path)  \(size)  \(describe(project.usage))")
+      indent = "  "
+    }
+    for tree in project.worktrees {
+      render(tree, indent: indent)
+    }
+  }
+}
+
+func render(_ tree: WorktreeSummary, indent: String) {
+  print("\(indent)\(tree.root ?? "Unattributed")  \(describe(tree.usage))")
+  for workload in tree.workloads {
+    let count = workload.processes.count
+    let driver = workload.leader.map { " [\($0.pid)]" } ?? ""
+    let title = workload.label.title + driver
+    let size = "\(count) \(count == 1 ? "process" : "processes")"
+    print("\(indent)  \(title) · \(size)  \(describe(workload.usage))")
+    guard showProcesses else { continue }
+    for row in workload.processes {
+      let sample = row.sample
+      let value = row.cpu.map { String(format: "%.1f%%", $0) } ?? "—"
+      let recovered =
+        row.recoveredCPU > 0
+        ? String(format: "; +%.1f%% estimated exited children", row.recoveredCPU) : ""
+      print(
+        "\(indent)    \(sample.pid) \(sample.name) \(value) \(sample.footprint / 1_048_576) MiB [\(row.association.reason)\(recovered)]"
+      )
     }
   }
 }

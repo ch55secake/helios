@@ -33,11 +33,31 @@ with tempfile.TemporaryDirectory() as tmp:
     expected = {builds[0].pid: str(main), builds[1].pid: str(linked), other.pid: "Unattributed"}
     seen = set()
     grouped = set()
+    project = None
+    combined = False
     for line in output.splitlines():
         if line.startswith("Sampled"):
             print(line)
-        elif not line.startswith("  "):
+            project = None
+            continue
+        if line.startswith("Project "):
+            project = line[len("Project "):].split("  ", 1)[0]
+            if project == str(main) and "2 active worktrees" in line:
+                print(line)
+                combined = True
+            continue
+        if not line.startswith("  "):
+            project = None
+        if project is not None:
+            line = line[2:]
+        if not line.startswith("  "):
             root = line.split("  ", 1)[0]
+            if root == str(linked) and project != str(main):
+                raise SystemExit(f"Linked worktree grouped under {project}")
+            if root == str(main) and project not in (None, str(main)):
+                raise SystemExit(f"Main worktree grouped under {project}")
+            if root == "Unattributed" and project is not None:
+                raise SystemExit(f"Unattributed processes grouped under {project}")
         elif not line.startswith("    "):
             workload = line.strip()
             if root in (str(main), str(linked)):
@@ -61,5 +81,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 print(Path(root).name, line)
     if seen != set(expected):
         raise SystemExit(f"Missed fixture PIDs: {set(expected) - seen}")
+    if not combined:
+        raise SystemExit("Expected one project with both worktrees active")
     if grouped != {build.pid for build in builds}:
         raise SystemExit("Expected at least one compiler under each Cargo build")
