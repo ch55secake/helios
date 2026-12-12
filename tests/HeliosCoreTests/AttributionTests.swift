@@ -9,14 +9,18 @@ private func process(
 ) -> Sample {
   Sample(
     pid: pid, parent: parent, start: start, name: pid == 1 ? "zsh" : "cargo", directory: cwd,
-    ticks: ticks, timestamp: time, footprint: 0)
+    ticks: ticks, childTicks: 0, timestamp: time, footprint: 0)
 }
 
 @Test func cpuUsesIdentityAndOneCoreScale() {
   let initial = process(5, 1)
-  #expect(process(5, 1, ticks: 30, time: 11).cpu(since: initial) == 300)
-  #expect(process(5, 2, ticks: 30, time: 11).cpu(since: initial) == nil)
-  #expect(initial.cpu(since: initial) == nil)
+  var monitor = Monitor()
+  _ = monitor.observe([5: initial], finishedAt: 1)
+  let next = monitor.observe([5: process(5, 1, ticks: 30, time: 11)], finishedAt: 11)
+  #expect(next[5]?.cpu == 300)
+  let reused = monitor.observe([5: process(5, 2, ticks: 30, time: 21)], finishedAt: 21)
+  #expect(reused[5]?.cpu == nil)
+  #expect(initial.delta(since: initial, after: 1) == nil)
 }
 
 @Test func linkedWorktreeAndReusedParent() throws {

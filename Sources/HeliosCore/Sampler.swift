@@ -24,19 +24,34 @@ package struct Snapshot {
   package private(set) var samples: [Int32: Sample] = [:]
   package private(set) var unreadable = 0
   package private(set) var missingDirectory = 0
+  package let finishedAt: UInt64
 
   package init() throws {
     var pids = [Int32](repeating: 0, count: Int(proc_listallpids(nil, 0)) + 256)
     let count = pids.withUnsafeMutableBytes { proc_listallpids($0.baseAddress, Int32($0.count)) }
     guard count > 0 else { throw SamplingError.enumeration }
     let uid = getuid()
+    var pending: [Int32: proc_bsdinfo] = [:]
     for pid in pids.prefix(Int(count)) where pid > 0 {
       var bsd = proc_bsdinfo()
       guard info(pid, PROC_PIDTBSDINFO, &bsd) else {
         unreadable += 1
         continue
       }
-      guard bsd.pbi_uid == uid else { continue }
+      if bsd.pbi_uid == uid { pending[pid] = bsd }
+    }
+
+    // Read parents first: otherwise a parent can reap a child between the two
+    // reads, making the same CPU visible in both records in one snapshot.
+    var ordered: [proc_bsdinfo] = []
+    func appendFamily(_ pid: Int32) {
+      guard let bsd = pending.removeValue(forKey: pid) else { return }
+      appendFamily(Int32(bsd.pbi_ppid))
+      ordered.append(bsd)
+    }
+    for pid in pids.prefix(Int(count)) { appendFamily(pid) }
+    for bsd in ordered {
+      let pid = Int32(bsd.pbi_pid)
       var paths = proc_vnodepathinfo()
       let cwd = info(pid, PROC_PIDVNODEPATHINFO, &paths) ? text(paths.pvi_cdir.vip_path) : ""
       guard let stats = usage(pid) else {
@@ -58,9 +73,11 @@ package struct Snapshot {
       samples[pid] = Sample(
         pid: pid, parent: Int32(bsd.pbi_ppid), start: stats.ri_proc_start_abstime,
         name: name.isEmpty ? text(bsd.pbi_comm) : name, directory: cwd.isEmpty ? nil : cwd,
-        ticks: stats.ri_user_time + stats.ri_system_time, timestamp: timestamp,
+        ticks: stats.ri_user_time + stats.ri_system_time,
+        childTicks: stats.ri_child_user_time + stats.ri_child_system_time, timestamp: timestamp,
         footprint: stats.ri_phys_footprint)
     }
+    finishedAt = mach_absolute_time()
   }
 }
 

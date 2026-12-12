@@ -1,7 +1,7 @@
 # Worktree attribution probe
 
 Run `swift build -c release` and `.build/release/HeliosProbe 5` for five
-one-second samples. Output includes local paths, process names and PIDs.
+samples after a baseline. Output includes local paths, process names and PIDs.
 The probe reads no arguments or environment from monitored processes.
 It uses SDK `libproc` interfaces marked private by Apple. This experiment
 is unsandboxed and runs without elevated privileges.
@@ -17,9 +17,34 @@ One run sampled 556–566 processes in 5–15 ms per pass, excluding output.
 Unreadable counts include processes outside our user when identity lookup
 fails. They are not a count of missed build processes.
 
-CPU is cumulative user + system time divided by elapsed Mach ticks between
-matching PID/start identities (100% per core). A dash means no baseline.
-Both compilers appeared only once in the short build, so their CPU was
-absent from totals. Footprint is a sum of process physical footprints.
-Compare longer builds with Activity Monitor and measure shorter sampling
-intervals before using these numbers for recommendations.
+## Adaptive sampling
+
+The next delay is 500 ms for active build tools, a memory pressure warning
+or critical event, or serious/critical thermal state. Otherwise `--visible`
+simulates the open menu (1 s). New worktree processes or worktree CPU at
+or above 1% per process trigger a 2 s delay; idle sampling uses 5 s. The
+probe still scans all processes each time. Build activity means a newly seen
+tool, CPU usage of at least 1%, or a change in collected child CPU. One quiet
+tick bridges gaps; sleeping launchers then fall back to the regular cadence.
+A whole build can finish between idle scans. Memory pressure is event-driven
+and initially unknown.
+
+## CPU accounting
+
+User + system Mach ticks divided by actual elapsed ticks give CPU (100% per
+core). For a new process born after the last snapshot, use zero at the prior
+boundary. A dash means no reliable baseline. Footprint sums live processes only.
+
+macOS reports cumulative CPU of children collected by their parent, including
+their own collected children. The probe reads parents before children and
+tracks one total per outermost build: live CPU ticks plus collected ticks across
+the tree. It subtracts CPU already accounted for, including this interval's live
+deltas. The running balance never decreases when a child exits before its
+parent collects it. Only the excess appears as `estimated exited children`
+on the driver, and is included once in the worktree total.
+
+The estimate can arrive a sample late. It requires a surviving build driver
+and consistent worktree evidence. Mixed or incomplete trees lose recovery
+for the remainder of the observed build. A child never seen live is inferred
+from its driver; its identity and actual working directory are unknown.
+If the driver exits too, its final counters are lost.

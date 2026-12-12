@@ -1,36 +1,50 @@
 import Foundation
 import HeliosCore
+import Synchronization
 
-let iterations = CommandLine.arguments.dropFirst().first.flatMap(Int.init) ?? 5
-var previous = try Snapshot()
+let arguments = CommandLine.arguments.dropFirst()
+let iterations = arguments.compactMap(Int.init).first ?? 5
+let visible = arguments.contains("--visible")
+let memoryPressure = Mutex(false)
+let pressureEvents = DispatchSource.makeMemoryPressureSource(
+  eventMask: [.normal, .warning, .critical], queue: .global(qos: .utility))
+pressureEvents.setEventHandler {
+  let elevated = !pressureEvents.data.intersection([.warning, .critical]).isEmpty
+  memoryPressure.withLock { $0 = elevated }
+}
+pressureEvents.resume()
+
+var monitor = Monitor()
+_ = monitor.observe(try Snapshot())
 for _ in 0..<max(1, iterations) {
-  Thread.sleep(forTimeInterval: 1)
+  let thermal = ProcessInfo.processInfo.thermalState
+  let elevated = memoryPressure.withLock { $0 } || thermal == .serious || thermal == .critical
+  let interval = monitor.activity.interval(visible: visible, pressure: elevated)
+  Thread.sleep(forTimeInterval: interval)
   let start = ContinuousClock.now
   let snapshot = try Snapshot()
-  var attribution = Attribution()
-  var groups: [String: [(Sample, Double?, String)]] = [:]
-  for sample in snapshot.samples.values {
-    let association = attribution.resolve(sample, in: snapshot.samples)
-    let cpu = sample.cpu(since: previous.samples[sample.pid])
-    groups[association.root ?? "Unattributed", default: []].append(
-      (sample, cpu, association.reason))
-  }
+  let readings = monitor.observe(snapshot)
+  let groups = Dictionary(grouping: readings.values) { $0.association.root ?? "Unattributed" }
   print(
-    "Sampled \(snapshot.samples.count), unreadable/exited \(snapshot.unreadable), missing cwd \(snapshot.missingDirectory), elapsed \(start.duration(to: .now))"
+    "Sampled \(snapshot.samples.count), delay \(interval)s, unreadable/exited \(snapshot.unreadable), missing cwd \(snapshot.missingDirectory), elapsed \(start.duration(to: .now))"
   )
   for root in groups.keys.sorted() {
     let rows = groups[root] ?? []
-    let cpu = rows.compactMap { $0.1 }.reduce(0, +)
-    let mib = rows.reduce(UInt64(0)) { $0 + $1.0.footprint } / 1_048_576
-    let unknown = rows.filter { $0.1 == nil }.count
+    let cpu = rows.reduce(0.0) { $0 + ($1.cpu ?? 0) + $1.recoveredCPU }
+    let mib = rows.reduce(UInt64(0)) { $0 + $1.sample.footprint } / 1_048_576
+    let unknown = rows.filter { $0.cpu == nil }.count
     print(
       "\(root)  \(String(format: "%.1f", cpu))% CPU (+\(unknown) without baseline)  \(mib) MiB footprint"
     )
-    for (sample, percent, reason) in rows.sorted(by: { $0.0.pid < $1.0.pid }) {
-      let value = percent.map { String(format: "%.1f%%", $0) } ?? "—"
+    for row in rows.sorted(by: { $0.sample.pid < $1.sample.pid }) {
+      let sample = row.sample
+      let value = row.cpu.map { String(format: "%.1f%%", $0) } ?? "—"
+      let recovered =
+        row.recoveredCPU > 0
+        ? String(format: "; +%.1f%% estimated exited children", row.recoveredCPU) : ""
       print(
-        "  \(sample.pid) \(sample.name) \(value) \(sample.footprint / 1_048_576) MiB [\(reason)]")
+        "  \(sample.pid) \(sample.name) \(value) \(sample.footprint / 1_048_576) MiB [\(row.association.reason)\(recovered)]"
+      )
     }
   }
-  previous = snapshot
 }
