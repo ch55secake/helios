@@ -7,6 +7,6 @@ let package = Package(
     targets: [
         .target(name: "HeliosCore"),
         .executableTarget(name: "HeliosProbe", dependencies: ["HeliosCore"]),
-        .testTarget(name: "HeliosCoreTests", dependencies: ["HeliosCore"]),
+        .testTarget(name: "HeliosCoreTests", dependencies: ["HeliosCore"], path: "tests/HeliosCoreTests"),
     ]
 )
