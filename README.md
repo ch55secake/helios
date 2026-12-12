@@ -13,6 +13,11 @@ increments automatically. To choose a higher version, run **CI** on `main`
 with a version such as `0.2.0`. The app must use Xcode's marketing version.
 
 After the first release, install with `brew install --cask ch55secake/tap/helios`.
-The tap checks GitHub Releases hourly. Builds are ad-hoc signed, not notarised.
+Builds are ad-hoc signed, not notarised.
 If macOS blocks first launch, review the download and use **System Settings →
 Privacy & Security → Open Anyway** if you trust it.
+
+Each published release triggers the tap's `update-helios.yml` workflow.
+Set Helios's `HOMEBREW_TAP_TOKEN` Actions secret to a fine-grained token
+with Actions write access to `ch55secake/homebrew-tap` only. If dispatch
+fails, rerun only the failed `homebrew` job to avoid publishing another release.
