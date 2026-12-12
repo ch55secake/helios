@@ -1,39 +1,129 @@
 # Helios
 
-A native macOS menu bar app that shows which development projects are using your Mac’s resources.
+Helios is a native macOS menu bar app that shows **which development projects
+are using your CPU and memory**. It groups running processes by Git repository,
+worktree and workload, so you can trace a spike back to a particular build,
+test run or language server.
 
-Click the Solar Core icon to see system CPU, estimated memory use, pressure,
-thermal state and battery. Expand a project to inspect worktrees, workloads and
-processes. Right-click a project or worktree to reveal it in Finder.
+Run your usual commands in your terminal or editor. Helios discovers active
+checkouts automatically, without a project list, editor plugin or build wrapper.
 
-System CPU spans 0–100%. In the project list, 100% means one logical core.
-`≈` marks estimates or missing process baselines. Footprint sums live processes'
-physical footprints. The [probe notes](docs/probe.md) explain attribution and
-sampling limits.
+## Install
 
-## Run locally
+Requires **Apple silicon and macOS 27 or later**.
 
-On Apple silicon with macOS 27 and Xcode 27 or its Command Line Tools:
+```sh
+brew install --cask ch55secake/tap/helios
+open -a Helios
+```
+
+You can also download the DMG from [GitHub Releases](https://github.com/ch55secake/helios/releases/latest)
+and drag **Helios** into **Applications**. Builds are ad-hoc signed, not
+notarised. If macOS blocks the first launch, review the download and use
+**System Settings → Privacy & Security → Open Anyway** if you trust it.
+
+## Find the busy worktree
+
+<img align="right" src="docs/helios-menu.png" width="340" alt="Example Helios menu showing two atlas worktrees. The Cargo build in search uses 560% CPU, compared with 68% in sync.">
+
+Suppose you've used `git worktree` to check out two branches of `atlas` in
+separate folders. Both are building, and Activity Monitor shows several
+`rustc` processes. Which checkout is doing most of the work?
+
+1. **Open the menu.** Click the ring icon in the menu bar. Helios has no Dock
+   icon. Projects are ranked by CPU when you open the menu, then stay in place
+   as the numbers update.
+2. **Expand `atlas`.** In this example, the `search` worktree uses 572% CPU
+   while `sync` uses 68%. Right-click a project or worktree and choose
+   **Reveal in Finder** to locate its folder.
+3. **Expand `search`.** The Cargo build accounts for 560% CPU across seven
+   processes. The other 12% belongs to `rust-analyzer`, the editor's language
+   server.
+4. **Expand the build.** Each process has a name, process ID (PID), CPU usage
+   and memory footprint. Hover over a process to see how Helios matched it to
+   the checkout.
+
+If only the main checkout is active, expanding the project takes you straight
+to its workloads.
+
+<br clear="right">
+
+## Reading the menu
+
+The top of the menu shows system CPU, estimated memory use, memory pressure,
+thermal state and battery level when available. The menu bar icon fills as
+memory or thermal pressure rises. An exclamation mark means either is critical.
+
+| Reading | What it means |
+| --- | --- |
+| System CPU | The share of your Mac's total CPU capacity in use, from 0 to 100%. |
+| CPU in the project list | 100% is one logical core. A build at 560% used the equivalent of 5.6 cores over the sample interval. |
+| Footprint | The sum of the physical memory footprints macOS reports for the live processes in that row. |
+| `≈` | The CPU total includes an estimate for workers that exited between samples, or some processes lack a baseline. |
+| `—` | Helios hasn't measured enough to report a reliable value. |
+
+Helios samples every half second during active builds or high system pressure.
+Otherwise it checks every second with the menu open, every two seconds during
+development and every five seconds when idle. Very short jobs can finish
+between samples.
+
+## How Helios groups work
+
+Helios starts in each process's working directory and looks up the folder tree
+for a Git checkout. When a compiler runs outside the checkout, Helios can
+follow its parent build tool back to the project. Linked worktrees share a
+project total. Separate clones and submodules stay independent.
+
+Even in the same worktree, two Cargo commands get their own rows. Helios
+groups each command with its compiler and linker processes and lists language
+servers separately.
+
+| Ecosystem | Examples |
+| --- | --- |
+| Rust | Cargo, `rustc`, Clippy, Nextest, `rust-analyzer` |
+| Go | Go builds, tests, `go vet`, `gopls` |
+| Swift | SwiftPM, `swiftc`, Xcode builds, XCTest, `sourcekit-lsp` |
+| Python | Python interpreters, pytest, Ruff, Pyright, `uv`, `pip` |
+
+**Other** groups processes Helios doesn't recognise as a specific workload.
+**Unattributed** means Helios couldn't link a process to a Git checkout, even
+if it recognised the tool.
+
+## Privacy and permissions
+
+Helios monitors processes running under your user account without elevated
+privileges. It keeps samples in memory on your Mac and doesn't read command
+arguments or environment variables. That also limits what it can infer: a
+`python` process is a Python runtime, even if the script is running tests.
+
+Monitoring is read-only. Helios doesn't stop processes, change build commands
+or upload telemetry.
+
+## Build from source
+
+From a checkout of this repository with Xcode 27 or its Command Line Tools:
 
 ```sh
 bash scripts/build.sh 0.0.0
 open build/Helios.app
 ```
 
-Helios lives in the menu bar without a Dock icon. For a terminal breakdown,
-run `swift run -c release HeliosProbe 3 --processes`.
+To inspect three samples in the terminal, including process IDs, local paths
+and the evidence for each match:
+
+```sh
+swift run -c release HeliosProbe 3 --processes
+```
+
+The [probe notes](docs/probe.md) cover worktree discovery, CPU estimates for
+short-lived processes and a reproducible two-worktree example.
 
 ## Releases
 
-Successful builds of `main` publish Apple silicon DMGs for macOS 27+.
-The first version is `0.1.0`, then the patch
-increments automatically. To choose a higher version, run **release** on `main`
+Successful builds of `main` publish a DMG and SHA-256 checksum to GitHub
+Releases. The patch version increments automatically. To choose a higher
+version, run the [release workflow](https://github.com/ch55secake/helios/actions/workflows/release.yml) on `main`
 with a version such as `0.2.0`.
-
-After the first release, install with `brew install --cask ch55secake/tap/helios`.
-Builds are ad-hoc signed, not notarised.
-If macOS blocks first launch, review the download and use **System Settings →
-Privacy & Security → Open Anyway** if you trust it.
 
 Each published release triggers the tap's `update-helios.yml` workflow.
 Set Helios's `HOMEBREW_TAP_TOKEN` Actions secret to a fine-grained token
