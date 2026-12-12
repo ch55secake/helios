@@ -75,7 +75,8 @@ package struct Snapshot {
         name: name.isEmpty ? text(bsd.pbi_comm) : name, directory: cwd.isEmpty ? nil : cwd,
         ticks: stats.ri_user_time + stats.ri_system_time,
         childTicks: stats.ri_child_user_time + stats.ri_child_system_time, timestamp: timestamp,
-        footprint: stats.ri_phys_footprint)
+        footprint: stats.ri_phys_footprint, processGroup: Int32(bitPattern: check.pbi_pgid),
+        startedMS: check.pbi_start_tvsec * 1000 + check.pbi_start_tvusec / 1000)
     }
     finishedAt = mach_absolute_time()
   }

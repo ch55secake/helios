@@ -16,7 +16,7 @@ struct DashboardView: View {
               "Processes unavailable", systemImage: "exclamationmark.circle",
               description: Text("Helios will retry on the next sample."))
           } else {
-            ProjectList(projects: dashboard.projects)
+            ProjectList(projects: dashboard.projects, system: system)
           }
         } else {
           ProgressView("Sampling workloads…").frame(maxHeight: .infinity)
@@ -51,6 +51,7 @@ struct DashboardView: View {
         .renderingMode(.template).foregroundStyle(.orange.gradient)
       Text("Helios").font(.title3.weight(.semibold))
       Spacer()
+      AgentButton()
       if let battery = dashboard.system?.battery {
         Label(
           "\(battery.percent)%",

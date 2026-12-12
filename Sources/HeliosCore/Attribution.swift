@@ -10,6 +10,8 @@ package struct Sample {
   let childTicks: UInt64
   let timestamp: UInt64
   package let footprint: UInt64
+  var processGroup: Int32 = 0
+  var startedMS: UInt64 = 0
 
   var isBuildTool: Bool { BuildTool(name) != nil }
 
@@ -38,7 +40,7 @@ package struct Attribution {
   package init() {}
 
   // One cache per snapshot: a directory can become a worktree between ticks.
-  private mutating func worktree(_ path: String) -> GitCheckout? {
+  mutating func worktree(_ path: String) -> GitCheckout? {
     if let hit = roots[path] { return hit }
     if path == "/" || misses.contains(path) { return nil }
     if let checkout = GitCheckout.find(at: path) {

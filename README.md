@@ -101,6 +101,64 @@ Otherwise it checks every second with the menu open, every two seconds during
 development and every five seconds when idle. Very short jobs can finish
 between samples.
 
+## Plan the next build
+
+Choose **Next Build** beside **Projects**, then pick a worktree. Helios
+suggests building locally, waiting, or considering Aegis through
+[Nova](https://github.com/ch55secake/nova). It explains the suggestion using
+thermal state, memory pressure and battery power. It never starts or moves a
+build.
+
+For the optional remote check, register `aegis` with `nova builders add aegis`
+and forward its [Stardust](https://github.com/ch55secake/stardust) metrics
+port to this Mac:
+
+```sh
+ssh -N -L 127.0.0.1:28787:127.0.0.1:28787 aegis
+```
+
+Helios only checks the local forward when you select a worktree or refresh.
+It reads Nova's local job limit and history without querying command arguments.
+It shows the last successful run's total, queue and execution times if the
+latest completed run for this exact worktree succeeded. Different commands
+can have different costs, so these measurements don't predict a speedup.
+
+Helios considers Aegis when this Mac has elevated thermal or memory pressure,
+or is on battery at 20% or below. It requires a successful run within seven
+days, room under this Mac's Nova job limit, no reservation for that worktree
+and a matching Aegis sample below 75% CPU and 85% memory use. Capacity expires
+after 30 seconds. Use **Refresh** to check again.
+
+## Review Caelum sessions
+
+Choose **Agents** in the menu to see local [Caelum](https://github.com/caelurium/caelum)
+sessions grouped by Git worktree. Expand a shell group to see its processes,
+CPU and memory. In this example, `rustc` accounts for nearly all the CPU in
+group 2412. The second session in `search` is waiting for input.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/helios-agents.png">
+  <img src="docs/helios-agents-light.png" width="740" alt="Four Caelum sessions across two atlas worktrees. A running shell uses 188% CPU, one session needs input, one is active and one is idle for review.">
+</picture>
+
+**For review** shows sessions that OpenCode reports as idle with no activity
+for at least 24 hours. Helios checks for running shells, background jobs,
+queued work, active child sessions and requests for input or approval. A
+quiet CPU alone never qualifies a session. Check the last activity time and
+use **Refresh** (⌘R) for a new snapshot. Other sessions in that worktree may
+still be active.
+
+Helios reads `~/.caelum/workspace-v1.json` on demand and checks the registered
+local OpenCode v2 service. It matches the session and directory, then verifies
+the shell's start time, ancestry and process group. Shared servers and
+ambiguous groups are excluded. These readings are another view of the work,
+so they don't add to the project totals. Sessions without live evidence show
+**Activity unknown** unless Caelum has pending work.
+
+**Cancel Job…** is available only for a verified OpenCode background shell
+job. After you confirm, Helios checks ownership again and asks OpenCode to
+cancel that specific job.
+
 ## How Helios groups work
 
 Helios starts in each process's working directory and looks up the folder tree
@@ -130,8 +188,8 @@ privileges. It keeps samples in memory on your Mac and doesn't read command
 arguments or environment variables. That also limits what it can infer: a
 `python` process is a Python runtime, even if the script is running tests.
 
-Monitoring is read-only. Helios doesn't stop processes, change build commands
-or upload telemetry.
+Monitoring is read-only. Helios doesn't retain prompts, shell commands or
+output, send process signals, change build commands or upload telemetry.
 
 ## Build from source
 
