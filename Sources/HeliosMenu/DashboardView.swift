@@ -44,6 +44,7 @@ struct DashboardView: View {
         .renderingMode(.template).foregroundStyle(.orange.gradient)
       Text("Helios").font(.title3.weight(.semibold))
       Spacer()
+      AgentButton()
       if let battery = dashboard.system?.battery {
         Label(
           "\(battery.percent)%",

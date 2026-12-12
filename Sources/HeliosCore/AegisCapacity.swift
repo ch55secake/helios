@@ -9,26 +9,12 @@ struct AegisCapacity: Sendable {
 
   static func fetch() async -> Self? {
     guard let url = URL(string: "http://127.0.0.1:28787/api/v1/metrics") else { return nil }
-    let config = URLSessionConfiguration.ephemeral
-    config.timeoutIntervalForResource = 3
-    config.connectionProxyDictionary = [:]
-    config.httpCookieStorage = nil
-    config.urlCredentialStorage = nil
-    config.urlCache = nil
-    let session = URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
+    let session = URLSession.localService()
     defer { session.invalidateAndCancel() }
-    do {
-      let (bytes, response) = try await session.bytes(from: url)
-      guard (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
-      var data = Data()
-      for try await byte in bytes {
-        guard data.count < 256 * 1024 else { return nil }
-        data.append(byte)
-      }
-      return decode(data)
-    } catch {
+    guard let data = try? await session.read(URLRequest(url: url), limit: 256 * 1024) else {
       return nil
     }
+    return decode(data)
   }
 
   static func decode(_ data: Data) -> Self? {
@@ -72,12 +58,4 @@ struct AegisCapacity: Sendable {
     else { return nil }
     return Self(date: date, cpu: host.cpu.usagePercent, memory: host.memory.usedPercent)
   }
-}
-
-// Only use a local forward that the user has already established.
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
-  func urlSession(
-    _ session: URLSession, task: URLSessionTask,
-    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest
-  ) async -> URLRequest? { nil }
 }
