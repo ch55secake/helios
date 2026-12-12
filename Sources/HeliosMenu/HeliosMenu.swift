@@ -10,14 +10,6 @@ public struct HeliosMenu: Scene {
   public init() {}
 
   public var body: some Scene {
-    Window("Caelum Sessions", id: AgentView.windowID) {
-      AgentView()
-    }
-    .defaultSize(width: 740, height: 560)
-    .windowResizability(.contentMinSize)
-    .defaultLaunchBehavior(.suppressed)
-    .restorationBehavior(.disabled)
-
     MenuBarExtra {
       DashboardView(dashboard: dashboard)
     } label: {
