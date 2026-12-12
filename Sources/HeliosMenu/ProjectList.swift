@@ -20,7 +20,7 @@ struct ProjectList: View {
             let path = project.id?.path
             UsageRow(
               title: path.map { ($0 as NSString).lastPathComponent } ?? "Unattributed",
-              symbol: path == nil ? "questionmark.folder" : "folder",
+              symbol: path == nil ? "questionmark.folder" : "folder.fill",
               usage: project.usage, depth: 0, path: path
             ) {
               ForEach(project.worktrees, id: \.root) { tree in
@@ -52,11 +52,11 @@ struct ProjectList: View {
         ForEach(workload.processes, id: \.sample.pid) { row in
           HStack {
             Text(row.sample.name).lineLimit(1).truncationMode(.middle)
-            Text("\(String(row.sample.pid))").foregroundStyle(.tertiary)
+            Text("\(String(row.sample.pid))").foregroundStyle(.secondary)
             Spacer()
             ResourceValues(cpu: row.cpu, footprint: row.sample.footprint, approximate: false)
           }
-          .font(.caption).foregroundStyle(.secondary)
+          .font(.caption)
           .padding(.leading, 36 + depth * 14).padding(.trailing, 6).padding(.vertical, 3)
           .help("PID \(row.sample.pid) · \(row.association.reason)")
         }
@@ -84,6 +84,7 @@ private struct UsageRow<Children: View>: View {
   let depth: CGFloat
   var path: String?
   @ViewBuilder let children: () -> Children
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @ViewState private var expanded = false
   @ViewState private var hovering = false
 
@@ -92,8 +93,11 @@ private struct UsageRow<Children: View>: View {
       expanded.toggle()
     } label: {
       HStack(spacing: 8) {
-        Image(systemName: expanded ? "chevron.down" : "chevron.right")
+        Image(systemName: "chevron.right")
           .font(.caption2.bold()).foregroundStyle(.secondary).frame(width: 8)
+          .rotationEffect(.degrees(expanded ? 90 : 0))
+          .flipsForRightToLeftLayoutDirection(true)
+          .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: expanded)
         Image(systemName: symbol).frame(width: 15)
           .foregroundStyle(depth == 0 && path != nil ? Color.accentColor : .secondary)
         Text(title).fontWeight(depth == 0 ? .medium : .regular)
@@ -106,9 +110,7 @@ private struct UsageRow<Children: View>: View {
       }
       .font(depth == 0 ? .body : .callout)
       .padding(.leading, depth * 14 + 6).padding(.trailing, 6).padding(.vertical, 7)
-      .background(
-        hovering ? Color.primary.opacity(0.07) : .clear, in: RoundedRectangle(cornerRadius: 7)
-      )
+      .background(.quaternary.opacity(hovering ? 1 : 0), in: .capsule)
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)

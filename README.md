@@ -24,7 +24,10 @@ notarised. If macOS blocks the first launch, review the download and use
 
 ## Find the busy worktree
 
-<img align="right" src="docs/helios-menu.png" width="340" alt="Example Helios menu showing two atlas worktrees. The Cargo build in search uses 560% CPU, compared with 68% in sync.">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/helios-menu.png">
+  <img align="right" src="docs/helios-menu-light.png" width="340" alt="Example Helios menu showing two atlas worktrees. The Cargo build in search uses 560% CPU, compared with 68% in sync.">
+</picture>
 
 Suppose you've used `git worktree` to check out two branches of `atlas` in
 separate folders. Both are building, and Activity Monitor shows several
