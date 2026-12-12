@@ -5,6 +5,7 @@ import Synchronization
 let arguments = CommandLine.arguments.dropFirst()
 let iterations = arguments.compactMap(Int.init).first ?? 5
 let visible = arguments.contains("--visible")
+let showProcesses = arguments.contains("--processes")
 let memoryPressure = Mutex(false)
 let pressureEvents = DispatchSource.makeMemoryPressureSource(
   eventMask: [.normal, .warning, .critical], queue: .global(qos: .utility))
@@ -13,6 +14,15 @@ pressureEvents.setEventHandler {
   memoryPressure.withLock { $0 = elevated }
 }
 pressureEvents.resume()
+
+func describe(_ usage: Usage) -> String {
+  let cpu = String(format: "%.1f%% CPU", usage.cpu)
+  let estimate =
+    usage.estimatedCPU > 0
+    ? String(format: " (includes %.1f%% estimated)", usage.estimatedCPU) : ""
+  let missing = usage.missingBaselines > 0 ? " (+\(usage.missingBaselines) without baseline)" : ""
+  return "\(cpu)\(estimate)\(missing)  \(usage.footprint / 1_048_576) MiB footprint"
+}
 
 var monitor = Monitor()
 _ = monitor.observe(try Snapshot())
@@ -24,27 +34,29 @@ for _ in 0..<max(1, iterations) {
   let start = ContinuousClock.now
   let snapshot = try Snapshot()
   let readings = monitor.observe(snapshot)
-  let groups = Dictionary(grouping: readings.values) { $0.association.root ?? "Unattributed" }
+  let groups = WorktreeSummary.group(readings)
   print(
     "Sampled \(snapshot.samples.count), delay \(interval)s, unreadable/exited \(snapshot.unreadable), missing cwd \(snapshot.missingDirectory), elapsed \(start.duration(to: .now))"
   )
-  for root in groups.keys.sorted() {
-    let rows = groups[root] ?? []
-    let cpu = rows.reduce(0.0) { $0 + ($1.cpu ?? 0) + $1.recoveredCPU }
-    let mib = rows.reduce(UInt64(0)) { $0 + $1.sample.footprint } / 1_048_576
-    let unknown = rows.filter { $0.cpu == nil }.count
-    print(
-      "\(root)  \(String(format: "%.1f", cpu))% CPU (+\(unknown) without baseline)  \(mib) MiB footprint"
-    )
-    for row in rows.sorted(by: { $0.sample.pid < $1.sample.pid }) {
-      let sample = row.sample
-      let value = row.cpu.map { String(format: "%.1f%%", $0) } ?? "—"
-      let recovered =
-        row.recoveredCPU > 0
-        ? String(format: "; +%.1f%% estimated exited children", row.recoveredCPU) : ""
-      print(
-        "  \(sample.pid) \(sample.name) \(value) \(sample.footprint / 1_048_576) MiB [\(row.association.reason)\(recovered)]"
-      )
+  for group in groups {
+    print("\(group.root ?? "Unattributed")  \(describe(group.usage))")
+    for workload in group.workloads {
+      let count = workload.processes.count
+      let driver = workload.leader.map { " [\($0.pid)]" } ?? ""
+      let title = workload.label.title + driver
+      let size = "\(count) \(count == 1 ? "process" : "processes")"
+      print("  \(title) · \(size)  \(describe(workload.usage))")
+      guard showProcesses else { continue }
+      for row in workload.processes {
+        let sample = row.sample
+        let value = row.cpu.map { String(format: "%.1f%%", $0) } ?? "—"
+        let recovered =
+          row.recoveredCPU > 0
+          ? String(format: "; +%.1f%% estimated exited children", row.recoveredCPU) : ""
+        print(
+          "    \(sample.pid) \(sample.name) \(value) \(sample.footprint / 1_048_576) MiB [\(row.association.reason)\(recovered)]"
+        )
+      }
     }
   }
 }

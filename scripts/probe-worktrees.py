@@ -25,26 +25,41 @@ with tempfile.TemporaryDirectory() as tmp:
     other = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(4)"], cwd=base)
     print(f"Expected: main={builds[0].pid}, linked={builds[1].pid}, unrelated={other.pid}", flush=True)
     try:
-        output = subprocess.check_output([probe, "3"], text=True)
+        output = subprocess.check_output([probe, "3", "--processes"], text=True)
     finally:
         results = [child.wait() for child in [*builds, other]]
     if any(results):
         raise SystemExit("Fixture process failed")
     expected = {builds[0].pid: str(main), builds[1].pid: str(linked), other.pid: "Unattributed"}
     seen = set()
+    grouped = set()
     for line in output.splitlines():
         if line.startswith("Sampled"):
             print(line)
         elif not line.startswith("  "):
             root = line.split("  ", 1)[0]
+        elif not line.startswith("    "):
+            workload = line.strip()
+            if root in (str(main), str(linked)):
+                print(Path(root).name, workload)
         else:
             pid, name, *_ = line.split()
             pid = int(pid)
             if pid in expected:
                 if root != expected[pid]:
                     raise SystemExit(f"PID {pid}: expected {expected[pid]}, got {root}")
+                if pid == other.pid and not workload.startswith(f"Python [{pid}]"):
+                    raise SystemExit(f"Unrelated interpreter grouped as {workload}")
                 seen.add(pid)
-            if pid in expected or (name == "rustc" and root in (str(main), str(linked))):
+            compiler = name in ("rustc", ".rustc-wrapped") and root in (str(main), str(linked))
+            if compiler:
+                driver = builds[0] if root == str(main) else builds[1]
+                if not workload.startswith(f"Cargo build [{driver.pid}]"):
+                    raise SystemExit(f"Compiler {pid} grouped as {workload}")
+                grouped.add(driver.pid)
+            if pid in expected or compiler:
                 print(Path(root).name, line)
     if seen != set(expected):
         raise SystemExit(f"Missed fixture PIDs: {set(expected) - seen}")
+    if grouped != {build.pid for build in builds}:
+        raise SystemExit("Expected at least one compiler under each Cargo build")

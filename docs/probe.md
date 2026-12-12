@@ -8,7 +8,8 @@ is unsandboxed and runs without elevated privileges.
 
 Run `python3 scripts/probe-worktrees.py` with Git, Cargo and rustc on PATH
 to build two temporary worktrees offline alongside an unrelated Python task.
-The script checks the three launched PIDs and displays observed rustc rows.
+The script checks that each compiler appears under the correct Cargo invocation
+and that the separate Python runtime remains unattributed.
 
 On macOS 27.2.1 both compiler processes resolved to their own checkout.
 Unrestricted ancestry initially assigned Python to the launching shell's
@@ -16,6 +17,28 @@ project. Restricting inheritance to build tools kept Python unattributed.
 One run sampled 556–566 processes in 5–15 ms per pass, excluding output.
 Unreadable counts include processes outside our user when identity lookup
 fails. They are not a count of missed build processes.
+
+## Workload grouping
+
+The default view groups processes by worktree and invocation. Add `--processes`
+to include each PID, executable name, CPU, footprint and attribution evidence:
+
+```sh
+.build/release/HeliosProbe 3 --visible --processes
+```
+
+The PID in square brackets identifies the driver. Two Cargo commands in one
+worktree stay separate. A compiler or linker joins a driver only with a valid
+parent chain and matching worktree. Each live process contributes to exactly
+one row. `Other` collects unrecognised processes, and `Unattributed` means
+there is no known worktree, even if the tool itself is recognisable.
+
+Labels describe observed activity. `rustc` under Cargo indicates a build phase;
+it cannot distinguish `cargo build` from compilation during `cargo test`.
+A `.test` child of `go` indicates Go tests. Swift drivers group their compiler
+frontends. Language servers stay separate. An interpreter named `Python` is
+labelled as a runtime even if a script launched it; only an explicit `pytest`
+or `py.test` process name identifies a Python test runner.
 
 ## Adaptive sampling
 

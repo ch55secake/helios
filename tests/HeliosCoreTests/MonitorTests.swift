@@ -39,6 +39,11 @@ private func withCheckout(_ run: (String) throws -> Void) throws {
     #expect(live[11]?.cpu == 80)
     #expect(live[11]?.recoveredCPU == 0)
     #expect(live[10]?.recoveredCPU == 30)
+    let group = try #require(WorktreeSummary.group(live).first)
+    #expect(group.workloads.count == 1)
+    #expect(group.workloads.first?.usage.estimatedCPU == 30)
+    #expect(group.workloads.first?.usage.cpu == 120)
+    #expect(group.usage.cpu == 120)
 
     // rustc has disappeared, but Cargo hasn't collected its counters yet.
     let gap = monitor.observe(frame(300, root: root, children: 60), finishedAt: 300)
