@@ -7,14 +7,29 @@ package struct Sample {
   package let name: String
   let directory: String?
   let ticks: UInt64
+  let childTicks: UInt64
   let timestamp: UInt64
   package let footprint: UInt64
 
-  package func cpu(since previous: Sample?) -> Double? {
-    guard let previous, pid == previous.pid, start == previous.start,
-      ticks >= previous.ticks, timestamp > previous.timestamp
-    else { return nil }
-    return 100 * Double(ticks - previous.ticks) / Double(timestamp - previous.timestamp)
+  var isBuildTool: Bool {
+    switch name {
+    case "cargo", ".cargo-wrapped", "rustc", "go", "swift-build", "swiftc", "xcodebuild", "make",
+      "gnumake":
+      true
+    default:
+      false
+    }
+  }
+
+  func delta(since previous: Sample?, after boundary: UInt64?) -> (ticks: UInt64, elapsed: UInt64)?
+  {
+    if let previous, pid == previous.pid, start == previous.start {
+      guard ticks >= previous.ticks, timestamp > previous.timestamp else { return nil }
+      return (ticks - previous.ticks, timestamp - previous.timestamp)
+    }
+    // A process born entirely within this interval had zero ticks at its start.
+    guard let boundary, start > boundary, timestamp >= start else { return nil }
+    return (ticks, timestamp - boundary)
   }
 }
 
@@ -69,8 +84,7 @@ package struct Attribution {
       }
       // A shell or editor can launch unrelated work outside its own checkout.
       guard let parent = table[current.parent], parent.start <= current.start,
-        ["cargo", ".cargo-wrapped", "rustc", "go", "swift-build", "swiftc", "xcodebuild"]
-          .contains(parent.name)
+        parent.isBuildTool
       else { break }
       current = parent
     }
