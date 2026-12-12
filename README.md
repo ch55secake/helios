@@ -100,15 +100,19 @@ after 30 seconds. Use **Refresh** to check again.
 
 ## Review Caelum sessions
 
-Choose **Agents** in the menu to see local [Caelum](https://github.com/caelurium/caelum)
-sessions grouped by Git worktree. Expand a shell group to see its processes,
-CPU and memory. In this example, `rustc` accounts for nearly all the CPU in
-group 2412. The second session in `search` is waiting for input.
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/helios-agents.png">
-  <img src="docs/helios-agents-light.png" width="740" alt="Four Caelum sessions across two atlas worktrees. A running shell uses 188% CPU, one session needs input, one is active and one is idle for review.">
+  <img align="right" src="docs/helios-agents-light.png" width="340" alt="Four Caelum sessions in the Helios menu. A shell uses 188% CPU, one session needs input, one is active and one is idle for review.">
 </picture>
+
+Choose **Agents** to see local [Caelum](https://github.com/caelurium/caelum)
+sessions by worktree right in the menu. Worktrees with verified shell groups
+come first. Select **Active** to see running, queued and waiting sessions.
+Choose **Projects** to return to the dashboard.
+
+Expand a shell group to see its processes, CPU and memory. In this example,
+`rustc` accounts for nearly all the CPU in group 2412. The second session in
+`search` is waiting for input.
 
 **For review** shows sessions that OpenCode reports as idle with no activity
 for at least 24 hours. Helios checks for running shells, background jobs,
@@ -124,9 +128,11 @@ ambiguous groups are excluded. These readings are another view of the work,
 so they don't add to the project totals. Sessions without live evidence show
 **Activity unknown** unless Caelum has pending work.
 
-**Cancel Job…** is available only for a verified OpenCode background shell
-job. After you confirm, Helios checks ownership again and asks OpenCode to
-cancel that specific job.
+The stop button appears only beside a verified OpenCode background shell
+job. After you confirm **Cancel Job** in the menu, Helios checks ownership
+again and asks OpenCode to cancel that specific job.
+
+<br clear="right">
 
 ## How Helios groups work
 
