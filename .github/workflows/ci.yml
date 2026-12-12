@@ -1,13 +1,8 @@
-name: CI
+name: ci
+
 on:
   pull_request:
-  push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Optional higher release version (e.g. 0.2.0)
-        required: false
+  workflow_call:
 
 permissions:
   contents: read
@@ -17,16 +12,14 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  lint:
-    name: Swift lint
+  swift-lint:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
       - name: Check Swift formatting
         run: xcrun swift-format lint --strict -r Package.swift Sources tests
 
-  test:
-    name: Swift tests
+  swift-tests:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
@@ -38,16 +31,14 @@ jobs:
             fi
           done
 
-  tooling:
-    name: Release tooling tests
+  release-tooling-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
       - name: Test release scripts
         run: python3 -m unittest discover -s tests -v
 
-  build:
-    name: Build and package
+  build-and-package:
     runs-on: xcode-27
     steps:
       - uses: actions/checkout@v7
@@ -60,9 +51,8 @@ jobs:
           shasum -a 256 -c checksums.txt
 
   # The main branch ruleset requires this check, even when a dependency fails.
-  check:
-    name: Helios CI
-    needs: [lint, test, tooling, build]
+  helios-ci:
+    needs: [swift-lint, swift-tests, release-tooling-tests, build-and-package]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -70,50 +60,3 @@ jobs:
         env:
           RESULTS: ${{ toJSON(needs.*.result) }}
         run: jq -e 'all(.[]; . == "success")' <<< "$RESULTS"
-
-  release:
-    needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.repository.private == false
-    runs-on: xcode-27
-    permissions:
-      contents: write
-    concurrency: helios-release
-    outputs:
-      published: ${{ steps.publish.outputs.published }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - name: Publish current main
-        id: publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.version }}
-        run: |
-          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
-            echo "Superseded by a newer commit"
-            exit 0
-          fi
-          version=$(git tag | python3 scripts/version.py "$VERSION")
-          bash scripts/build.sh "$version"
-          bash scripts/package.sh build/Helios.app "$version"
-          cd dist
-          gh release create "v$version" --target "$GITHUB_SHA" --generate-notes \
-            --title "Helios $version" "Helios-v$version-aarch64.dmg" checksums.txt
-          echo 'published=true' >> "$GITHUB_OUTPUT"
-
-  homebrew:
-    needs: release
-    if: needs.release.outputs.published == 'true'
-    runs-on: ubuntu-latest
-    permissions: {}
-    steps:
-      - name: Trigger Homebrew cask update
-        env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "::error::Set HOMEBREW_TAP_TOKEN with Actions write access to ch55secake/homebrew-tap, then rerun this failed job."
-            exit 1
-          fi
-          gh workflow run update-helios.yml --repo ch55secake/homebrew-tap --ref main

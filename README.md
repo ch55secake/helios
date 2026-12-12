@@ -27,7 +27,7 @@ run `swift run -c release HeliosProbe 3 --processes`.
 
 Successful builds of `main` publish Apple silicon DMGs for macOS 27+.
 The first version is `0.1.0`, then the patch
-increments automatically. To choose a higher version, run **CI** on `main`
+increments automatically. To choose a higher version, run **release** on `main`
 with a version such as `0.2.0`.
 
 After the first release, install with `brew install --cask ch55secake/tap/helios`.
