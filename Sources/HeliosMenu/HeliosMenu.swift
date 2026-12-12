@@ -12,8 +12,6 @@ public struct HeliosMenu: Scene {
   public var body: some Scene {
     MenuBarExtra {
       DashboardView(dashboard: dashboard)
-        .onAppear { dashboard.show(true) }
-        .onDisappear { dashboard.show(false) }
     } label: {
       Image(nsImage: solarCore(dashboard.level))
         .accessibilityLabel("Helios, \(String(describing: dashboard.level)) pressure")

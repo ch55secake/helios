@@ -14,7 +14,7 @@ struct DashboardView: View {
         if let battery = dashboard.system?.battery {
           Label(
             "\(battery.percent)%",
-            systemImage: battery.pluggedIn ? "powerplug.fill" : "battery.75percent"
+            systemImage: battery.pluggedIn ? "powerplug.fill" : battery.symbol
           )
           .font(.callout).foregroundStyle(.secondary)
           .help(battery.pluggedIn ? "Connected to power" : "On battery")
@@ -36,7 +36,7 @@ struct DashboardView: View {
       }
       Divider().padding(.vertical, 10)
       HStack {
-        Text("100% CPU = one core").font(.caption).foregroundStyle(.secondary)
+        Text("Projects: 100% CPU = one core").font(.caption).foregroundStyle(.secondary)
         Spacer()
         Button("Quit Helios") { NSApp.terminate(nil) }
           .keyboardShortcut("q").controlSize(.small)
@@ -45,6 +45,49 @@ struct DashboardView: View {
     .monospacedDigit()
     .padding(16)
     .frame(width: 400, height: 510)
+    .background(MenuVisibility(dashboard: dashboard))
+    .onDisappear { dashboard.show(false) }
+  }
+}
+
+extension Battery {
+  fileprivate var symbol: String {
+    let rounded = ((percent + 12) / 25) * 25
+    return "battery.\(rounded)percent"
+  }
+}
+
+// A MenuBarExtra window can be hidden without removing its SwiftUI content.
+private struct MenuVisibility: NSViewRepresentable {
+  let dashboard: Dashboard
+
+  func makeNSView(context: Context) -> Observer { Observer() }
+
+  func updateNSView(_ view: Observer, context: Context) {
+    view.dashboard = dashboard
+  }
+
+  final class Observer: NSView {
+    weak var dashboard: Dashboard?
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      let center = NotificationCenter.default
+      center.removeObserver(self)
+      if let window {
+        center.addObserver(
+          self, selector: #selector(refresh), name: NSWindow.didChangeOcclusionStateNotification,
+          object: window)
+      }
+      refresh()
+    }
+
+    @objc private func refresh(_ notification: Notification? = nil) {
+      Task { @MainActor [weak self] in
+        guard let self else { return }
+        dashboard?.show(window?.occlusionState.contains(.visible) == true)
+      }
+    }
   }
 }
 
