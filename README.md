@@ -2,15 +2,33 @@
 
 A native macOS menu bar app that shows which development projects are using your Mac’s resources.
 
-Status: design stage. See the [project handoff](HANDOFF.md) for the first milestone.
+Click the Solar Core icon to see system CPU, estimated memory use, pressure,
+thermal state and battery. Expand a project to inspect worktrees, workloads and
+processes. Right-click a project or worktree to reveal it in Finder.
+
+System CPU spans 0–100%. In the project list, 100% means one logical core.
+`≈` marks estimates or missing process baselines. Footprint sums live processes'
+physical footprints. The [probe notes](docs/probe.md) explain attribution and
+sampling limits.
+
+## Run locally
+
+On Apple silicon with macOS 27 and Xcode 27 or its Command Line Tools:
+
+```sh
+bash scripts/build.sh 0.0.0
+open build/Helios.app
+```
+
+Helios lives in the menu bar without a Dock icon. For a terminal breakdown,
+run `swift run -c release HeliosProbe 3 --processes`.
 
 ## Releases
 
-Helios is in development. Once the repository is public and the `Helios` scheme
-in `Helios.xcodeproj` is available, successful builds of `main` publish Apple
-silicon DMGs for macOS 27+. The first version is `0.1.0`, then the patch
+Successful builds of `main` publish Apple silicon DMGs for macOS 27+.
+The first version is `0.1.0`, then the patch
 increments automatically. To choose a higher version, run **CI** on `main`
-with a version such as `0.2.0`. The app must use Xcode's marketing version.
+with a version such as `0.2.0`.
 
 After the first release, install with `brew install --cask ch55secake/tap/helios`.
 Builds are ad-hoc signed, not notarised.
