@@ -16,14 +16,10 @@ jobs:
   check:
     name: Helios CI
     runs-on: xcode-27
-    outputs:
-      app: ${{ steps.target.outputs.app }}
     steps:
       - uses: actions/checkout@v7
       - name: Check release tooling
-        run: |
-          python3 -m unittest discover -s tests
-          bash scripts/test-package.sh
+        run: python3 -m unittest discover -s tests
       - name: Test Swift packages
         run: |
           for manifest in Package.swift Packages/*/Package.swift; do
@@ -31,17 +27,16 @@ jobs:
               swift test --package-path "$(dirname "$manifest")"
             fi
           done
-      - name: Build Helios
-        id: target
+      - name: Build and package Helios
         run: |
-          if [[ -f Helios.xcodeproj/project.pbxproj ]]; then
-            bash scripts/build.sh 0.0.0
-            echo 'app=true' >> "$GITHUB_OUTPUT"
-          fi
+          bash scripts/build.sh 0.0.0
+          bash scripts/package.sh build/Helios.app 0.0.0
+          cd dist
+          shasum -a 256 -c checksums.txt
 
   release:
     needs: check
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.check.outputs.app == 'true' && github.event.repository.private == false
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.event.repository.private == false
     runs-on: xcode-27
     permissions:
       contents: write

@@ -1,0 +1,149 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 60;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A00000000000000000000001 /* HeliosApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000001; };
+		A00000000000000000000002 /* AppIcon.icns in Resources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002; };
+		A00000000000000000000003 /* HeliosMenu in Frameworks */ = {isa = PBXBuildFile; productRef = F00000000000000000000002; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B00000000000000000000001 /* HeliosApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sources/Helios/HeliosApp.swift; sourceTree = "<group>"; };
+		B00000000000000000000002 /* AppIcon.icns */ = {isa = PBXFileReference; lastKnownFileType = image.icns; path = Resources/AppIcon.icns; sourceTree = "<group>"; };
+		B00000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Resources/Info.plist; sourceTree = "<group>"; };
+		B00000000000000000000004 /* Helios.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Helios.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+		C00000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				B00000000000000000000001,
+				B00000000000000000000002,
+				B00000000000000000000003,
+				C00000000000000000000002 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		C00000000000000000000002 /* Products */ = {
+			isa = PBXGroup;
+			children = (B00000000000000000000004,);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D00000000000000000000001 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A00000000000000000000001,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D00000000000000000000002 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A00000000000000000000002,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D00000000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (A00000000000000000000003,);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E00000000000000000000001 /* Helios */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E00000000000000000000004;
+			buildPhases = (D00000000000000000000001, D00000000000000000000003, D00000000000000000000002,);
+			buildRules = ();
+			dependencies = ();
+			name = Helios;
+			packageProductDependencies = (F00000000000000000000002 /* HeliosMenu */,);
+			productName = Helios;
+			productReference = B00000000000000000000004;
+			productType = "com.apple.product-type.application";
+		};
+		E00000000000000000000002 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {BuildIndependentTargetsInParallel = 1; LastUpgradeCheck = 2700; };
+			buildConfigurationList = E00000000000000000000003;
+			compatibilityVersion = "Xcode 15.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (en, Base,);
+			mainGroup = C00000000000000000000001;
+			packageReferences = (F00000000000000000000001,);
+			productRefGroup = C00000000000000000000002;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (E00000000000000000000001 /* Helios */,);
+		};
+		E00000000000000000000003 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (E00000000000000000000005, E00000000000000000000006,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E00000000000000000000004 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (E00000000000000000000007, E00000000000000000000008,);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E00000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				SDKROOT = macosx;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		E00000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				MACOSX_DEPLOYMENT_TARGET = 27.0;
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		E00000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Resources/Info.plist;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ch55secake.helios;
+			};
+			name = Debug;
+		};
+		E00000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = Resources/Info.plist;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.ch55secake.helios;
+			};
+			name = Release;
+		};
+		F00000000000000000000001 /* Local package */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ".";
+		};
+		F00000000000000000000002 /* HeliosMenu */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = F00000000000000000000001;
+			productName = HeliosMenu;
+		};
+	};
+	rootObject = E00000000000000000000002 /* Project object */;
+}
