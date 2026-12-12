@@ -1,0 +1,67 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Optional higher release version (e.g. 0.2.0)
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Helios CI
+    runs-on: xcode-27
+    outputs:
+      app: ${{ steps.target.outputs.app }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check release tooling
+        run: |
+          python3 -m unittest discover -s tests
+          bash scripts/test-package.sh
+      - name: Test Swift packages
+        run: |
+          for manifest in Package.swift Packages/*/Package.swift; do
+            if [[ -f "$manifest" ]]; then
+              swift test --package-path "$(dirname "$manifest")"
+            fi
+          done
+      - name: Build Helios
+        id: target
+        run: |
+          if [[ -f Helios.xcodeproj/project.pbxproj ]]; then
+            bash scripts/build.sh 0.0.0
+            echo 'app=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.check.outputs.app == 'true' && github.event.repository.private == false
+    runs-on: xcode-27
+    permissions:
+      contents: write
+    concurrency: helios-release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Publish current main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "Superseded by a newer commit"
+            exit 0
+          fi
+          version=$(git tag | python3 scripts/version.py "$VERSION")
+          bash scripts/build.sh "$version"
+          bash scripts/package.sh build/Helios.app "$version"
+          cd dist
+          gh release create "v$version" --target "$GITHUB_SHA" --generate-notes \
+            --title "Helios $version" "Helios-v$version-aarch64.dmg" checksums.txt
