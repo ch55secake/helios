@@ -3,7 +3,7 @@ import Foundation
 package struct Sample {
   package let pid: Int32
   let parent: Int32
-  let start: UInt64
+  package let start: UInt64
   package let name: String
   let directory: String?
   let ticks: UInt64
@@ -11,15 +11,7 @@ package struct Sample {
   let timestamp: UInt64
   package let footprint: UInt64
 
-  var isBuildTool: Bool {
-    switch name {
-    case "cargo", ".cargo-wrapped", "rustc", "go", "swift-build", "swiftc", "xcodebuild", "make",
-      "gnumake":
-      true
-    default:
-      false
-    }
-  }
+  var isBuildTool: Bool { BuildTool(name) != nil }
 
   func delta(since previous: Sample?, after boundary: UInt64?) -> (ticks: UInt64, elapsed: UInt64)?
   {
