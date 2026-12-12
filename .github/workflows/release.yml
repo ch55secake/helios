@@ -45,7 +45,7 @@ jobs:
           bash scripts/package.sh build/Helios.app "$version"
           cd dist
           gh release create "v$version" --target "$GITHUB_SHA" --generate-notes \
-            --title "Helios $version" "Helios-v$version-aarch64.dmg" checksums.txt
+            --title "$version" "Helios-v$version-aarch64.dmg" checksums.txt
           echo 'published=true' >> "$GITHUB_OUTPUT"
 
   homebrew:
