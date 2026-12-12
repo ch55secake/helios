@@ -16,6 +16,16 @@ package struct Usage {
     }
     cpu += estimatedCPU
   }
+
+  init(worktrees: [WorktreeSummary]) {
+    for tree in worktrees {
+      // Worktree CPU already includes the estimated portion.
+      cpu += tree.usage.cpu
+      estimatedCPU += tree.usage.estimatedCPU
+      missingBaselines += tree.usage.missingBaselines
+      footprint += tree.usage.footprint
+    }
+  }
 }
 
 package struct Workload {
@@ -34,13 +44,14 @@ package struct Workload {
 }
 
 package struct WorktreeSummary {
-  package let root: String?
+  let checkout: GitCheckout?
+  package var root: String? { checkout?.root }
   package let workloads: [Workload]
   package let usage: Usage
 
   package static func group(_ readings: [Int32: Reading]) -> [WorktreeSummary] {
-    let worktrees = Dictionary(grouping: readings.values, by: \.association.root)
-    return worktrees.map { root, rows in
+    let worktrees = Dictionary(grouping: readings.values, by: \.association.checkout)
+    return worktrees.map { checkout, rows in
       var workloads: [Workload] = []
       var other: [Reading] = []
       let invocations = Dictionary(grouping: rows) { leader(of: $0, in: readings) }
@@ -57,7 +68,7 @@ package struct WorktreeSummary {
       if !other.isEmpty {
         workloads.append(Workload(leader: nil, label: .other, processes: other))
       }
-      return WorktreeSummary(root: root, workloads: workloads, usage: Usage(rows))
+      return WorktreeSummary(checkout: checkout, workloads: workloads, usage: Usage(rows))
     }.sorted { ($0.root ?? "Unattributed") < ($1.root ?? "Unattributed") }
   }
 
@@ -67,12 +78,26 @@ package struct WorktreeSummary {
     var current = row.sample
     var seen = Set<Int32>()
     while let parent = readings[current.parent], parent.sample.start <= current.start,
-      parent.association.root == row.association.root,
+      parent.association.checkout == row.association.checkout,
       BuildTool(parent.sample.name)?.ownsWorker(current.name) == true,
       seen.insert(current.pid).inserted
     {
       current = parent.sample
     }
     return current.pid
+  }
+}
+
+package struct ProjectSummary {
+  package let id: ProjectID?
+  package let worktrees: [WorktreeSummary]
+  package let usage: Usage
+
+  package static func group(_ readings: [Int32: Reading]) -> [ProjectSummary] {
+    let worktrees = WorktreeSummary.group(readings)
+    let projects = Dictionary(grouping: worktrees, by: \.checkout?.project)
+    return projects.map { id, trees in
+      ProjectSummary(id: id, worktrees: trees, usage: Usage(worktrees: trees))
+    }.sorted { ($0.id?.path ?? "Unattributed") < ($1.id?.path ?? "Unattributed") }
   }
 }

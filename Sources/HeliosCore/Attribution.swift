@@ -26,27 +26,24 @@ package struct Sample {
 }
 
 package struct Association {
-  package let root: String?
+  let checkout: GitCheckout?
+  package var root: String? { checkout?.root }
   package let reason: String
 }
 
 package struct Attribution {
-  private var roots: [String: String] = [:]
+  private var roots: [String: GitCheckout] = [:]
   private var misses: Set<String> = []
 
   package init() {}
 
   // One cache per snapshot: a directory can become a worktree between ticks.
-  private mutating func worktree(_ path: String) -> String? {
+  private mutating func worktree(_ path: String) -> GitCheckout? {
     if let hit = roots[path] { return hit }
     if path == "/" || misses.contains(path) { return nil }
-    let marker = path + "/.git"
-    var isDirectory: ObjCBool = false
-    if FileManager.default.fileExists(atPath: marker, isDirectory: &isDirectory) {
-      if isDirectory.boolValue || isGitFile(marker) {
-        roots[path] = path
-        return path
-      }
+    if let checkout = GitCheckout.find(at: path) {
+      roots[path] = checkout
+      return checkout
     }
     let parent = (path as NSString).deletingLastPathComponent
     guard !parent.isEmpty, let root = worktree(parent) else {
@@ -57,22 +54,13 @@ package struct Attribution {
     return root
   }
 
-  private func isGitFile(_ path: String) -> Bool {
-    guard let attributes = try? FileManager.default.attributesOfItem(atPath: path),
-      attributes[.type] as? FileAttributeType == .typeRegular,
-      let file = FileHandle(forReadingAtPath: path)
-    else { return false }
-    defer { try? file.close() }
-    return (try? file.read(upToCount: 8)) == Data("gitdir: ".utf8)
-  }
-
   package mutating func resolve(_ sample: Sample, in table: [Int32: Sample]) -> Association {
     var current = sample
     var seen = Set<Int32>()
     while seen.insert(current.pid).inserted {
-      if let directory = current.directory, let root = worktree(directory) {
+      if let directory = current.directory, let checkout = worktree(directory) {
         let reason = current.pid == sample.pid ? "cwd" : "ancestor \(current.pid)"
-        return Association(root: root, reason: reason)
+        return Association(checkout: checkout, reason: reason)
       }
       // A shell or editor can launch unrelated work outside its own checkout.
       guard let parent = table[current.parent], parent.start <= current.start,
@@ -81,6 +69,6 @@ package struct Attribution {
       current = parent
     }
     return Association(
-      root: nil, reason: sample.directory == nil ? "cwd unavailable" : "no Git root")
+      checkout: nil, reason: sample.directory == nil ? "cwd unavailable" : "no Git root")
   }
 }

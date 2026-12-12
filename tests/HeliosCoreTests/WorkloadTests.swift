@@ -9,8 +9,9 @@ private func row(
   let sample = Sample(
     pid: pid, parent: parent, start: start, name: name, directory: root,
     ticks: ticks ?? 0, childTicks: 0, timestamp: 200, footprint: 64)
+  let checkout = root.map { GitCheckout(root: $0, project: .isolatedCheckout($0)) }
   return Reading(
-    sample: sample, association: Association(root: root, reason: "fixture"),
+    sample: sample, association: Association(checkout: checkout, reason: "fixture"),
     delta: ticks.map { ($0, 100) })
 }
 
