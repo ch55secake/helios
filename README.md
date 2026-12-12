@@ -70,6 +70,34 @@ Otherwise it checks every second with the menu open, every two seconds during
 development and every five seconds when idle. Very short jobs can finish
 between samples.
 
+## Plan the next build
+
+Choose **Next Build** beside **Projects**, then pick a worktree. Helios
+suggests building locally, waiting, or considering Aegis through
+[Nova](https://github.com/ch55secake/nova). It explains the suggestion using
+thermal state, memory pressure and battery power. It never starts or moves a
+build.
+
+For the optional remote check, register `aegis` with `nova builders add aegis`
+and forward its [Stardust](https://github.com/ch55secake/stardust) metrics
+port to this Mac:
+
+```sh
+ssh -N -L 127.0.0.1:28787:127.0.0.1:28787 aegis
+```
+
+Helios only checks the local forward when you select a worktree or refresh.
+It reads Nova's local job limit and history without querying command arguments.
+It shows the last successful run's total, queue and execution times if the
+latest completed run for this exact worktree succeeded. Different commands
+can have different costs, so these measurements don't predict a speedup.
+
+Helios considers Aegis when this Mac has elevated thermal or memory pressure,
+or is on battery at 20% or below. It requires a successful run within seven
+days, room under this Mac's Nova job limit, no reservation for that worktree
+and a matching Aegis sample below 75% CPU and 85% memory use. Capacity expires
+after 30 seconds. Use **Refresh** to check again.
+
 ## How Helios groups work
 
 Helios starts in each process's working directory and looks up the folder tree

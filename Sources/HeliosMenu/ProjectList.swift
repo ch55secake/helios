@@ -3,11 +3,39 @@ import SwiftUI
 
 struct ProjectList: View {
   let projects: [ProjectSummary]
+  let system: SystemMetrics
+  @ViewState private var planning: String?
 
   var body: some View {
+    if let planning {
+      NextBuildView(root: planning, system: system) { self.planning = nil }
+    } else {
+      projectList
+    }
+  }
+
+  private var projectList: some View {
     VStack(spacing: 6) {
       HStack {
         Text("Projects")
+        if projects.contains(where: { $0.id != nil }) {
+          Menu("Next Build", systemImage: "hammer") {
+            ForEach(projects, id: \.id) { project in
+              if let path = project.id?.path {
+                ForEach(project.worktrees, id: \.root) { tree in
+                  if let root = tree.root {
+                    let name = (path as NSString).lastPathComponent
+                    let treeName = (root as NSString).lastPathComponent
+                    Button(root == path ? name : "\(name) / \(treeName)") { planning = root }
+                      .help(root)
+                  }
+                }
+              }
+            }
+          }
+          .menuStyle(.borderlessButton).controlSize(.small).fixedSize()
+          .help("Check where to run your next build")
+        }
         Spacer()
         Text("CPU").frame(width: 65, alignment: .trailing)
         Text("Footprint").frame(width: 75, alignment: .trailing)
