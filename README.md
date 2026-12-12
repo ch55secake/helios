@@ -7,6 +7,7 @@ test run or language server.
 
 Run your usual commands in your terminal or editor. Helios discovers active
 checkouts automatically, without a project list, editor plugin or build wrapper.
+You can also review how much disk space Rust builds and shared Go caches use.
 
 ## Install
 
@@ -50,6 +51,36 @@ If only the main checkout is active, expanding the project takes you straight
 to its workloads.
 
 <br clear="right">
+
+## Review build storage
+
+Click **Storage** in the menu to scan active projects, their linked Git
+worktrees and the shared Go caches. **Add Project** includes another Rust
+project for this window only. Results appear as each folder finishes. Use
+**Refresh** (⌘R) to measure again or the magnifying glass to reveal a folder
+in Finder. Closing the window stops the scan.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/helios-storage.png">
+  <img src="docs/helios-storage-light.png" width="720" alt="Storage review example: atlas has 31.25 GB of Rust targets, including 8.36 GB in old-parser for review. Shared Go caches use 4.56 GB.">
+</picture>
+
+**Active** means Helios currently sees a process in the worktree, even if
+it's idle. **For review** shows Git targets where Helios has seen no process
+since the scan started and the newest file was modified at least 30 days ago.
+A file can be read without changing its timestamp, so an old date alone
+doesn't prove a folder is unused. Helios excludes incomplete measurements
+and unknown activity from this filter. **Storage is read-only.**
+
+- **Rust:** Helios looks for `target/` beside a root `Cargo.toml`. A **recorded
+  rebuild** is the most recent Cargo `--timings` report in which every unit
+  was rebuilt. It's a past measurement, not a prediction.
+- **Go:** `~/Library/Caches/go-build` and `~/go/pkg/mod` are shared across
+  projects. The build cache date ignores housekeeping files like `trim.txt`.
+- **Size:** Helios counts allocated file blocks, skips symbolic links and
+  counts hard links once per scan. APFS clones can share blocks, so the total
+  isn't an estimate of space you could recover. Custom cache locations aren't
+  detected.
 
 ## Reading the menu
 

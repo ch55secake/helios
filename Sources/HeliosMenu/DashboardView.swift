@@ -3,6 +3,7 @@ import SwiftUI
 
 struct DashboardView: View {
   let dashboard: Dashboard
+  @Environment(\.openWindow) private var openWindow
 
   var body: some View {
     GlassEffectContainer(spacing: 0) {
@@ -21,13 +22,19 @@ struct DashboardView: View {
           ProgressView("Sampling workloads…").frame(maxHeight: .infinity)
         }
         HStack {
-          Text("Projects: 100% CPU = one core").font(.caption).foregroundStyle(.secondary)
+          Text("Projects: 100% = one core").font(.caption).foregroundStyle(.secondary)
           Spacer()
+          Button("Storage", systemImage: "internaldrive") {
+            openWindow(id: StorageView.windowID)
+            NSApp.activate()
+          }
+          .help("Review Rust targets and shared Go caches")
+          .disabled(dashboard.system == nil)
           Button("Quit Helios", systemImage: "power") { NSApp.terminate(nil) }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.capsule)
             .keyboardShortcut("q")
         }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.capsule)
         .padding(.leading, 6)
       }
     }

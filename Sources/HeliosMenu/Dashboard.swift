@@ -5,6 +5,7 @@ import Observation
 private struct Report: Sendable {
   let system: SystemMetrics
   let projects: [ProjectSummary]?
+  let activeRoots: Set<String>?
   let level: PressureIndicator.Level
   let activity: Activity
 }
@@ -15,16 +16,21 @@ private actor Collector {
   private var system = SystemSampler()
   private var indicator = PressureIndicator()
 
-  func sample(visible: Bool) -> Report {
+  func sample(visible: Bool, reviewingStorage: Bool) -> Report {
     let metrics = system.sample()
     indicator.update(.init(memory: metrics.pressure, thermal: metrics.thermal))
     var projects: [ProjectSummary]?
+    var activeRoots: Set<String>?
     if let snapshot = try? Snapshot() {
       let readings = monitor.observe(snapshot)
       if visible { projects = ProjectSummary.group(readings) }
+      if visible || reviewingStorage {
+        activeRoots = Set(readings.values.compactMap(\.association.root))
+      }
     }
     return Report(
-      system: metrics, projects: projects, level: indicator.level, activity: monitor.activity)
+      system: metrics, projects: projects, activeRoots: activeRoots, level: indicator.level,
+      activity: monitor.activity)
   }
 }
 
@@ -32,7 +38,9 @@ private actor Collector {
 final class Dashboard {
   private let collector = Collector()
   @ObservationIgnored private var timer: Task<Void, Never>?
+  @ObservationIgnored var reviewingStorage = false
   private var visible = false
+  private(set) var activeRoots: Set<String>?
   private(set) var level = PressureIndicator.Level.nominal
   private(set) var system: SystemMetrics?
   private(set) var projects: [ProjectSummary] = []
@@ -62,9 +70,10 @@ final class Dashboard {
         return
       }
       guard let self else { return }
-      let report = await collector.sample(visible: visible)
+      let report = await collector.sample(visible: visible, reviewingStorage: reviewingStorage)
       guard !Task.isCancelled else { return }
       if level != report.level { level = report.level }
+      if activeRoots != report.activeRoots { activeRoots = report.activeRoots }
       if visible {
         system = report.system
         failed = report.projects == nil
