@@ -35,13 +35,29 @@ enum Caelum {
     let sessions: [Session]
   }
 
-  static func sessions(home: String) throws -> [CaelumSession] {
+  private static func workspace(home: String) throws -> Workspace {
     let file = home + "/.caelum/workspace-v1.json"
     let data = try localFile(file, limit: 16 * 1024 * 1024)
     let decoder = JSONDecoder()
     decoder.keyDecodingStrategy = .convertFromSnakeCase
     let workspace = try decoder.decode(Workspace.self, from: data)
     guard workspace.version == 1 else { throw CocoaError(.fileReadUnsupportedScheme) }
+    return workspace
+  }
+
+  // Cleanup protects even unbound, pending and ambiguous sessions.
+  static func protects(_ root: String, home: String) throws -> Bool {
+    var info = stat()
+    if lstat(home + "/.caelum", &info) != 0 { return errno != ENOENT }
+    return try workspace(home: home).sessions.contains { row in
+      guard !row.archived else { return false }
+      let path = GitCheckout.canonical(row.scope.project) ?? row.scope.project
+      return path == root || path.hasPrefix(root + "/")
+    }
+  }
+
+  static func sessions(home: String) throws -> [CaelumSession] {
+    let workspace = try workspace(home: home)
     var attribution = Attribution()
     var results: [CaelumSession] = []
     let saved = workspace.sessions.filter { !$0.archived && $0.remoteId != nil }

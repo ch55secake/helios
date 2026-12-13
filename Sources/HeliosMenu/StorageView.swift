@@ -9,11 +9,20 @@ struct StorageView: View {
   @ViewState private var choosing = false
   @ViewState private var folder = ""
   @ViewState private var reviewOnly = false
+  @ViewState private var managing = false
 
   var body: some View {
+    if managing {
+      CleanupView(monitor: monitor, active: dashboard.activeRoots) { managing = false }
+    } else {
+      overview
+    }
+  }
+
+  private var overview: some View {
     let candidates = items.filter(isCandidate)
     let groups = StorageGroup.group(reviewOnly ? candidates : items)
-    VStack(spacing: 10) {
+    return VStack(spacing: 10) {
       header
       if choosing {
         HStack {
@@ -63,6 +72,8 @@ struct StorageView: View {
       }
       Divider()
       HStack {
+        Button("Cleanup…") { managing = true }
+          .disabled(scan != nil)
         if monitor.warning {
           Label("Over 100 GB", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
         }
@@ -109,7 +120,7 @@ struct StorageView: View {
           monitor.refresh(dashboard.activeRoots ?? [])
         }
         .labelStyle(.iconOnly).help("Refresh").keyboardShortcut("r")
-      } else {
+      } else if !monitor.cleaning {
         Button("Stop Scan", systemImage: "stop.circle") {
           monitor.stop()
         }

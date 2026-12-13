@@ -74,7 +74,13 @@ it's idle. **For review** shows Git targets where Helios has seen no process
 since the scan started and the newest file was modified at least 30 days ago.
 A file can be read without changing its timestamp, so an old date alone
 doesn't prove a folder is unused. Helios excludes incomplete measurements
-and unknown activity from this filter. **Storage is read-only.**
+and unknown activity from this filter.
+
+**Cleanup** lets you select Git checkouts and preview old Rust compiler
+sessions in `target/debug/incremental`. Confirming permanently deletes only
+recognized session files. Helios checks Git ignore and tracked status, open
+files, Caelum sessions, Cargo locks, age and file identity before removal.
+Other targets, binaries, source and Go caches are outside cleanup scope.
 
 - **Rust:** Helios looks for `target/` beside a root `Cargo.toml`. A **recorded
   rebuild** is the most recent Cargo `--timings` report in which every unit
