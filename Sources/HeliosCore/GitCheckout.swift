@@ -18,6 +18,30 @@ struct GitCheckout: Hashable {
   let root: String
   let project: ProjectID
 
+  // Only the on-demand storage review needs checkouts without live processes.
+  func relatedCheckouts() throws -> Set<Self> {
+    var result: Set<Self> = [self]
+    guard case .gitDirectory(let directory) = project else { return result }
+    if let main = Self.find(at: project.path), main.project == project {
+      result.insert(main)
+    }
+    let worktrees = directory + "/worktrees"
+    guard Self.canonical(worktrees) == worktrees,
+      let entries = try? FileManager.default.contentsOfDirectory(atPath: worktrees)
+    else { return result }
+    for entry in entries {
+      try Task.checkCancellation()
+      let admin = worktrees + "/" + entry
+      guard Self.canonical(admin) == admin,
+        let link = Self.metadata(admin + "/gitdir"),
+        let marker = Self.canonical(link, relativeTo: admin), marker.hasSuffix("/.git"),
+        let checkout = Self.find(at: String(marker.dropLast(5))), checkout.project == project
+      else { continue }
+      result.insert(checkout)
+    }
+    return result
+  }
+
   static func find(at root: String) -> GitCheckout? {
     let marker = root + "/.git"
     var directory: ObjCBool = false
@@ -51,7 +75,7 @@ struct GitCheckout: Hashable {
     return GitCheckout(root: root, project: .gitDirectory(common))
   }
 
-  private static func canonical(_ path: String, relativeTo base: String = "") -> String? {
+  static func canonical(_ path: String, relativeTo base: String = "") -> String? {
     guard !path.isEmpty else { return nil }
     let absolute = path.hasPrefix("/") ? path : base + "/" + path
     guard let resolved = realpath(absolute, nil) else { return nil }

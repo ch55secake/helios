@@ -6,10 +6,10 @@ struct DashboardView: View {
 
   var body: some View {
     ZStack {
-      if dashboard.showingAgents {
-        AgentView { dashboard.showingAgents = false }
-      } else {
-        overview
+      switch dashboard.page {
+      case .projects: overview
+      case .agents: AgentView { dashboard.page = .projects }
+      case .storage: StorageView(dashboard: dashboard)
       }
     }
     .monospacedDigit()
@@ -54,9 +54,14 @@ struct DashboardView: View {
         .renderingMode(.template).foregroundStyle(.orange.gradient)
       Text("Helios").font(.title3.weight(.semibold))
       Spacer()
-      Button("Agents", systemImage: "person.2") { dashboard.showingAgents = true }
-        .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small)
-        .help("Review Caelum sessions and process groups")
+      Group {
+        Button("Agents", systemImage: "person.2") { dashboard.page = .agents }
+          .help("Review Caelum sessions and process groups")
+        Button("Storage", systemImage: "internaldrive") { dashboard.page = .storage }
+          .help("Review Rust targets and shared Go caches")
+          .disabled(dashboard.system == nil)
+      }
+      .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small)
       if let battery = dashboard.system?.battery {
         Label(
           "\(battery.percent)%",

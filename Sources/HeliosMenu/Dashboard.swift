@@ -33,11 +33,13 @@ final class Dashboard {
   private let collector = Collector()
   @ObservationIgnored private var timer: Task<Void, Never>?
   private var visible = false
+  private(set) var activeRoots: Set<String>?
   private(set) var level = PressureIndicator.Level.nominal
   private(set) var system: SystemMetrics?
   private(set) var projects: [ProjectSummary] = []
   private(set) var failed = false
-  var showingAgents = false
+  enum Page { case projects, agents, storage }
+  var page = Page.projects
 
   init() {
     schedule(after: 0)
@@ -50,7 +52,8 @@ final class Dashboard {
       timer?.cancel()
       schedule(after: 0)
     } else {
-      showingAgents = false
+      page = .projects
+      activeRoots = nil
       projects = []
       system = nil
     }
@@ -70,6 +73,7 @@ final class Dashboard {
       if visible {
         system = report.system
         failed = report.projects == nil
+        activeRoots = report.projects.map { Set($0.flatMap(\.worktrees).compactMap(\.root)) }
         // Rank on opening, then keep existing rows under the pointer.
         let order = Dictionary(uniqueKeysWithValues: projects.enumerated().map { ($1.id, $0) })
         projects = (report.projects ?? []).sorted { lhs, rhs in
