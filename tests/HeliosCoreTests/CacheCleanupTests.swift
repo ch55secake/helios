@@ -29,6 +29,11 @@ import Testing
     kind: .cargo(project: .gitDirectory(root + "/.git"), checkout: root), path: target, bytes: 4096,
     latestChange: .now, partial: false, timing: nil)
   let scope = try #require(CacheScope(item))
+  let rule = CacheRule(scopes: [scope], days: 1)
+  #expect(CacheRule(scopes: [], days: 1).candidates(items: [item], protected: []).isEmpty)
+  #expect(rule.candidates(items: [item], protected: nil).isEmpty)
+  #expect(rule.candidates(items: [item], protected: [root]).isEmpty)
+  #expect(rule.candidates(items: [item], protected: []) == [scope])
   #expect(throws: CleanupError.recent) { try scope.inventory(days: 1) }
   func age() throws {
     for path in [graph, session, crate, base] {
@@ -51,4 +56,8 @@ import Testing
   #expect(!fm.fileExists(atPath: session))
   #expect(fm.fileExists(atPath: root + "/Cargo.toml"))
   #expect(fm.fileExists(atPath: target + "/debug/app"))
+  try fm.moveItem(atPath: root, toPath: root + ".old")
+  defer { try? fm.removeItem(atPath: root + ".old") }
+  try fm.createDirectory(atPath: root, withIntermediateDirectories: false)
+  #expect(rule.candidates(items: [item], protected: []).isEmpty)
 }

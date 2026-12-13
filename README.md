@@ -67,7 +67,8 @@ button to enter a path for this review.
 Use **Refresh** (⌘R) to measure again or the magnifying glass to reveal a
 folder in Finder. Helios checks at startup and every six hours, shows Rust
 first and keeps the last results in memory while refreshing. Closing the
-menu lets the scan finish; use Stop to cancel. The Storage icon warns at 100 GB.
+menu lets the scan finish; use Stop to cancel. The Storage icon warns at 100 GB
+total, 50 GB per project or under 20% free space on the home volume.
 
 **Active** means Helios currently sees a process in the worktree, even if
 it's idle. **For review** shows Git targets where Helios has seen no process
@@ -81,6 +82,15 @@ sessions in `target/debug/incremental`. Confirming permanently deletes only
 recognized session files. Helios checks Git ignore and tracked status, open
 files, Caelum sessions, Cargo locks, age and file identity before removal.
 Other targets, binaries, source and Go caches are outside cleanup scope.
+
+After preview, **Automate** can authorize the selected checkouts for recurring
+cleanup. This is off by default. Helios rechecks eligibility at startup and
+every six hours while running. Currently busy or recent caches can become
+eligible later. Replacing a checkout or creating another worktree requires
+fresh selection. The minimum age applies to the whole incremental directory.
+Open the gear in **Cleanup** to disable the rule, adjust warning thresholds,
+enable macOS notifications or see the last ten cleanup summaries. Preferences,
+authorized paths and summaries stay local. Budgets trigger warnings, not deletion.
 
 - **Rust:** Helios looks for `target/` beside a root `Cargo.toml`. A **recorded
   rebuild** is the most recent Cargo `--timings` report in which every unit
