@@ -1,66 +1,60 @@
 import HeliosCore
 import SwiftUI
 
-struct AgentButton: View {
-  @Environment(\.openWindow) private var openWindow
-
-  var body: some View {
-    Button("Agents", systemImage: "person.2") {
-      openWindow(id: AgentView.windowID)
-      NSApp.activate()
-    }
-    .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small)
-    .help("Review Caelum sessions and process groups")
-  }
-}
-
 struct AgentView: View {
-  static let windowID = "agents"
+  let back: () -> Void
   @ViewState private var report: AgentReview?
   @ViewState private var refreshing = true
   @ViewState private var request = 0
   @ViewState private var pending: AgentJob?
   @ViewState private var message: String?
-  @ViewState private var reviewOnly = false
+  private enum Filter { case all, active, review }
+  @ViewState private var filter = Filter.all
 
   var body: some View {
-    VStack(spacing: 0) {
-      if let report {
+    VStack(spacing: 10) {
+      HStack {
+        Button("Projects", systemImage: "chevron.backward", action: back)
+          .buttonBorderShape(.capsule)
+        Spacer()
+        if refreshing {
+          ProgressView().controlSize(.small)
+        } else {
+          Button("Refresh", systemImage: "arrow.clockwise") {
+            message = nil
+            request += 1
+          }
+          .labelStyle(.iconOnly).help("Refresh sessions").keyboardShortcut("r")
+          .disabled(pending != nil)
+        }
+      }
+      .buttonStyle(.glass)
+      .overlay { Text("Caelum Sessions").font(.headline) }
+      if let pending {
+        confirmation(pending)
+      } else if let report {
         sessions(report)
-        Divider()
         HStack {
           if let message {
             Text(message)
           } else if !report.connected {
-            Text("Saved sessions only · Live activity unavailable")
+            Text("Live activity unavailable")
           } else {
-            Text("CPU and memory include only verified shell groups.")
+            Text("Usage covers verified shell groups only")
           }
           Spacer()
-          Text("Snapshot at \(report.date, style: .time)")
+          Text(report.date, style: .time).fixedSize().help("Snapshot time")
         }
-        .font(.callout).foregroundStyle(.secondary)
-        .padding(.horizontal, 18).padding(.vertical, 10)
+        .font(.caption).foregroundStyle(.secondary)
       } else if refreshing {
-        ProgressView("Reading Caelum sessions…")
+        Text("Reading Caelum sessions…").frame(maxHeight: .infinity)
       } else {
         ContentUnavailableView(
           "Caelum workspace unavailable", systemImage: "person.2",
           description: Text("Couldn’t read ~/.caelum/workspace-v1.json."))
       }
     }
-    .frame(minWidth: 640, maxWidth: .infinity, minHeight: 370, maxHeight: .infinity)
-    .toolbar {
-      if refreshing {
-        ProgressView().controlSize(.small)
-      } else {
-        Button("Refresh", systemImage: "arrow.clockwise") {
-          message = nil
-          request += 1
-        }
-        .keyboardShortcut("r")
-      }
-    }
+    .padding(.horizontal, 4)
     .task(id: request) {
       refreshing = true
       let result = try? await AgentReview.load()
@@ -68,14 +62,16 @@ struct AgentView: View {
       report = result
       refreshing = false
     }
-    .alert(
-      "Cancel this OpenCode job?",
-      isPresented: .init(
-        get: { pending != nil }, set: { if !$0 { pending = nil } }),
-      presenting: pending
-    ) { job in
-      Button("Keep Running", role: .cancel) {}
+  }
+
+  private func confirmation(_ job: AgentJob) -> some View {
+    VStack(spacing: 12) {
+      Text("Cancel this OpenCode job?").font(.headline)
+      Text("Process group \(String(job.group))\nSession \(job.session)\n\(job.directory)")
+        .font(.callout).multilineTextAlignment(.center).lineLimit(6).truncationMode(.middle)
+      Button("Keep Running", role: .cancel) { pending = nil }
       Button("Cancel Job", role: .destructive) {
+        pending = nil
         refreshing = true
         Task {
           do {
@@ -87,79 +83,101 @@ struct AgentView: View {
           request += 1
         }
       }
-    } message: { job in
-      Text("Process group \(String(job.group))\nSession \(job.session)\n\(job.directory)")
     }
+    .buttonStyle(.glass)
+    .frame(maxHeight: .infinity)
   }
 
   private func sessions(_ report: AgentReview) -> some View {
     let candidates = report.sessions.filter { $0.status == .review }
-    let rows = reviewOnly ? candidates : report.sessions
-    let trees = Dictionary(grouping: rows, by: \.root)
+    let active = report.sessions.filter(\.isActive)
+    let rows =
+      switch filter {
+      case .all: report.sessions
+      case .active: active
+      case .review: candidates
+      }
+    let trees = Dictionary(grouping: rows.sorted(by: first), by: \.root)
+    let leaders = trees.values.compactMap(\.first).sorted(by: first)
     let groups = rows.reduce(0) { $0 + $1.groups.count }
-    return VStack(alignment: .leading, spacing: 0) {
-      HStack {
-        Label(
-          trees.count == 1 ? "1 worktree" : "\(trees.count) worktrees",
-          systemImage: "arrow.triangle.branch")
-        Text(groups == 1 ? "· 1 process group" : "· \(groups) process groups")
-          .foregroundStyle(.secondary)
-        Spacer()
-        Picker("Sessions", selection: $reviewOnly) {
-          Text("All (\(report.sessions.count))").tag(false)
-          Text("For review (\(candidates.count))").tag(true)
+    return VStack(alignment: .leading, spacing: 8) {
+      Picker("Sessions", selection: $filter) {
+        Text("All (\(report.sessions.count))").tag(Filter.all)
+        Text("Active (\(active.count))").tag(Filter.active)
+        Text("For review (\(candidates.count))").tag(Filter.review)
+      }
+      .pickerStyle(.segmented).labelsHidden().frame(maxWidth: .infinity)
+      Group {
+        if filter == .review {
+          Text("Idle for 24h or more · No known job, queue or input request")
+        } else {
+          HStack {
+            Label(
+              trees.count == 1 ? "1 worktree" : "\(trees.count) worktrees",
+              systemImage: "arrow.triangle.branch")
+            Text(groups == 1 ? "· 1 process group" : "· \(groups) process groups")
+          }
         }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
       }
-      .padding(18)
-      if reviewOnly {
-        Text("Idle for at least 24 hours with no known job, queue or input request.")
-          .foregroundStyle(.secondary).padding(.horizontal, 18).padding(.bottom, 12)
-      }
+      .font(.caption).foregroundStyle(.secondary)
       Divider()
-      List {
-        ForEach(trees.keys.sorted(), id: \.self) { root in
-          if let sessions = trees[root], let project = sessions.first?.project {
-            Section {
-              ForEach(sessions.sorted(by: newest), id: \.key) { session in
-                AgentRow(session: session) { pending = $0 }
-                  .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 4) {
+          ForEach(leaders, id: \.root) { leader in
+            let root = leader.root
+            let name = (leader.project as NSString).lastPathComponent
+            let tree = (root as NSString).lastPathComponent
+            HStack {
+              Label(root == leader.project ? name : "\(name) / \(tree)", systemImage: "folder.fill")
+                .lineLimit(1).truncationMode(.middle).help(root)
+              Spacer()
+              Button("Reveal in Finder", systemImage: "magnifyingglass") {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: root)])
               }
-            } header: {
-              let name = (project as NSString).lastPathComponent
-              let tree = (root as NSString).lastPathComponent
-              HStack {
-                Label(root == project ? name : "\(name) / \(tree)", systemImage: "folder.fill")
-                  .lineLimit(1).truncationMode(.middle).help(root)
-                Spacer()
-                Button("Reveal in Finder", systemImage: "magnifyingglass") {
-                  NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: root)])
-                }
-                .buttonStyle(.borderless).labelStyle(.iconOnly).help(root)
-              }
+              .buttonStyle(.borderless).labelStyle(.iconOnly).help("Reveal \(root) in Finder")
+            }
+            .font(.callout.weight(.semibold)).padding(.vertical, 5)
+            ForEach(trees[root] ?? [], id: \.key) { session in
+              AgentRow(session: session) { pending = $0 }
+              Divider()
             }
           }
         }
       }
+      .id(filter)
       .disabled(refreshing)
-      .listStyle(.inset)
       .overlay {
         if rows.isEmpty {
-          ContentUnavailableView(
-            reviewOnly ? "No idle sessions for review" : "No local Git sessions",
-            systemImage: "person.2")
+          let title =
+            switch filter {
+            case .all: "No local Git sessions"
+            case .active: "No known active sessions"
+            case .review: "No idle sessions for review"
+            }
+          ContentUnavailableView(title, systemImage: "person.2")
         }
       }
     }
   }
 
-  private func newest(_ a: AgentSession, _ b: AgentSession) -> Bool {
-    (a.lastActivity ?? .distantPast) > (b.lastActivity ?? .distantPast)
+  private func first(_ a: AgentSession, _ b: AgentSession) -> Bool {
+    if a.groups.isEmpty != b.groups.isEmpty { return !a.groups.isEmpty }
+    if a.isActive != b.isActive { return a.isActive }
+    if a.lastActivity != b.lastActivity {
+      return (a.lastActivity ?? .distantPast) > (b.lastActivity ?? .distantPast)
+    }
+    return a.key.lexicographicallyPrecedes(b.key)
   }
 }
 
 extension AgentSession {
   fileprivate var key: [String] { [provider, id] }
+  fileprivate var isActive: Bool {
+    switch status {
+    case .active, .background, .needsInput, .waiting, .queued: true
+    case .recent, .review, .unknown: false
+    }
+  }
 }
 
 private struct AgentRow: View {
@@ -167,18 +185,18 @@ private struct AgentRow: View {
   let confirm: (AgentJob) -> Void
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
+    VStack(alignment: .leading, spacing: 3) {
       HStack {
         Text(session.provider == "opencode" ? "OpenCode" : session.provider.capitalized)
           .fontWeight(.medium)
         Text(session.id.suffix(8)).font(.system(.callout, design: .monospaced))
           .foregroundStyle(.secondary).help(session.id)
         Spacer()
-        status.font(.callout.weight(.medium))
+        status.font(.caption.weight(.medium)).fixedSize()
       }
       if let date = session.lastActivity {
         Text("Last activity \(date.formatted(date: .abbreviated, time: .shortened))")
-          .font(.callout).foregroundStyle(.secondary)
+          .font(.caption).foregroundStyle(.secondary)
       }
       ForEach(session.groups, id: \.id) { group in
         AgentGroupRow(group: group, confirm: confirm)
@@ -217,16 +235,15 @@ private struct AgentGroupRow: View {
               .font(.caption2.bold()).foregroundStyle(.secondary).frame(width: 10)
             Text("Group \(String(group.id))")
             let count = group.processes.count
-            Text(count == 1 ? "· 1 process" : "· \(count) processes")
-              .foregroundStyle(.secondary)
+            Text("(\(count))").foregroundStyle(.secondary).help("Process count")
           }
           .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityValue(expanded ? "Expanded" : "Collapsed")
         if let job = group.job {
-          Button("Cancel Job…") { confirm(job) }
-            .buttonStyle(.bordered).controlSize(.small)
+          Button("Cancel Job…", systemImage: "stop.circle") { confirm(job) }
+            .buttonStyle(.borderless).labelStyle(.iconOnly).help("Cancel Job…")
         }
         Spacer()
         let usage = group.usage
@@ -253,7 +270,7 @@ private struct AgentGroupRow: View {
       Text(cpu.map { (partial ? "≈" : "") + String(format: "%.0f%% CPU", $0) } ?? "CPU —")
         .help(partial ? "Missing process baselines" : "100% = one logical core")
       Text(footprint.formatted(.byteCount(style: .memory)))
-        .frame(width: 85, alignment: .trailing).help("Physical memory footprint")
+        .frame(width: 70, alignment: .trailing).help("Physical memory footprint")
     }
   }
 }

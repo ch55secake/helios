@@ -6,6 +6,21 @@ struct DashboardView: View {
   @Environment(\.openWindow) private var openWindow
 
   var body: some View {
+    ZStack {
+      if dashboard.showingAgents {
+        AgentView { dashboard.showingAgents = false }
+      } else {
+        overview
+      }
+    }
+    .monospacedDigit()
+    .padding(14)
+    .frame(width: 400, height: 510)
+    .background(MenuVisibility(dashboard: dashboard))
+    .onDisappear { dashboard.show(false) }
+  }
+
+  private var overview: some View {
     GlassEffectContainer(spacing: 0) {
       VStack(spacing: 12) {
         header
@@ -38,11 +53,6 @@ struct DashboardView: View {
         .padding(.leading, 6)
       }
     }
-    .monospacedDigit()
-    .padding(14)
-    .frame(width: 400, height: 510)
-    .background(MenuVisibility(dashboard: dashboard))
-    .onDisappear { dashboard.show(false) }
   }
 
   private var header: some View {
@@ -51,7 +61,9 @@ struct DashboardView: View {
         .renderingMode(.template).foregroundStyle(.orange.gradient)
       Text("Helios").font(.title3.weight(.semibold))
       Spacer()
-      AgentButton()
+      Button("Agents", systemImage: "person.2") { dashboard.showingAgents = true }
+        .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small)
+        .help("Review Caelum sessions and process groups")
       if let battery = dashboard.system?.battery {
         Label(
           "\(battery.percent)%",

@@ -45,6 +45,7 @@ final class Dashboard {
   private(set) var system: SystemMetrics?
   private(set) var projects: [ProjectSummary] = []
   private(set) var failed = false
+  var showingAgents = false
 
   init() {
     schedule(after: 0)
@@ -57,6 +58,7 @@ final class Dashboard {
       timer?.cancel()
       schedule(after: 0)
     } else {
+      showingAgents = false
       projects = []
       system = nil
     }
