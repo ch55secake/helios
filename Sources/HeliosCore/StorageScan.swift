@@ -55,6 +55,10 @@ package struct StorageScan {
       device = info.st_dev
       inode = info.st_ino
     }
+    init(device: dev_t, inode: ino_t) {
+      self.device = device
+      self.inode = inode
+    }
   }
   private var counted: Set<FileID> = []
   private var folderIDs: Set<FileID> = []
@@ -62,6 +66,7 @@ package struct StorageScan {
   @concurrent
   package static func run(
     roots: Set<String>, home: String = NSHomeDirectory(),
+    progress: @MainActor @Sendable (String, Int, Int) -> Void = { _, _, _ in },
     receive: @MainActor @Sendable (StorageItem) -> Void
   ) async throws {
     var scan = StorageScan()
@@ -78,22 +83,23 @@ package struct StorageScan {
       }
     }
 
-    var sources: [(String, StorageItem.Kind)] = [
-      (home + "/Library/Caches/go-build", .goBuild),
-      (home + "/go/pkg/mod", .goModules),
-    ]
+    var sources: [(String, StorageItem.Kind)] = []
     for checkout in checkouts.sorted(by: { $0.root < $1.root }) {
       try Task.checkCancellation()
       let root = checkout.root
       guard metadata(root + "/Cargo.toml", type: S_IFREG) != nil else { continue }
       sources.append((root + "/target", .cargo(project: checkout.project, checkout: root)))
     }
+    sources.append((home + "/Library/Caches/go-build", .goBuild))
+    sources.append((home + "/go/pkg/mod", .goModules))
     let folders = sources.filter { path, _ in
       guard let info = metadata(path, type: S_IFDIR) else { return false }
       return scan.folderIDs.insert(FileID(info)).inserted
     }
-    for (path, kind) in folders {
+    for (index, folder) in folders.enumerated() {
+      let (path, kind) = folder
       try Task.checkCancellation()
+      await progress(path, index + 1, folders.count)
       let item = try scan.measure(path: path, kind: kind)
       try Task.checkCancellation()
       await receive(item)
@@ -112,53 +118,107 @@ package struct StorageScan {
     var timing: CargoTiming?
     var partial = false
 
-    // A physical walk never follows symlinks, crosses mounts or changes the app's cwd.
-    guard let root = strdup(path) else { throw POSIXError(.ENOMEM) }
-    defer { free(root) }
-    let paths = [root, nil]
-    if let tree = fts_open(paths, FTS_PHYSICAL | FTS_XDEV | FTS_NOCHDIR, nil) {
-      defer { fts_close(tree) }
+    // APFS supplies names, dates, file identities and allocated sizes in one
+    // batch. Decode only directory names and potential timing reports.
+    var request = attrlist()
+    request.bitmapcount = UInt16(ATTR_BIT_MAP_COUNT)
+    request.commonattr =
+      UInt32(ATTR_CMN_RETURNED_ATTRS)
+      | UInt32(
+        ATTR_CMN_NAME | ATTR_CMN_DEVID | ATTR_CMN_OBJTYPE | ATTR_CMN_MODTIME | ATTR_CMN_FILEID)
+    request.fileattr = UInt32(ATTR_FILE_LINKCOUNT | ATTR_FILE_ALLOCSIZE)
+    let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 128 * 1024, alignment: 8)
+    defer { buffer.deallocate() }
+    let device = Self.metadata(path, type: S_IFDIR)?.st_dev
+    var pending = [path]
+    while let directory = pending.popLast() {
+      try Task.checkCancellation()
+      let fd = open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+      guard fd >= 0 else {
+        partial = true
+        continue
+      }
+      defer { close(fd) }
+      var parent = stat()
+      guard fstat(fd, &parent) == 0, parent.st_dev == device else {
+        partial = true
+        continue
+      }
+      let timings = directory == path + "/cargo-timings" && kind.isCargo
       while true {
         try Task.checkCancellation()
-        errno = 0
-        guard let node = fts_read(tree) else {
-          if errno != 0 { partial = true }
+        let count = getattrlistbulk(fd, &request, buffer.baseAddress, buffer.count, 0)
+        if count < 0 {
+          partial = true
           break
         }
-        let entry = node.pointee
-        switch Int32(entry.fts_info) {
-        case FTS_D where entry.fts_level > 0:
-          let info = entry.fts_statp.pointee
-          if info.st_dev != tree.pointee.fts_dev { partial = true }
-          // A nested target gets its own row, including files with just one link.
-          if folderIDs.contains(FileID(info)) { fts_set(tree, node, FTS_SKIP) }
-        case FTS_F:
-          let info = entry.fts_statp.pointee
-          let modified = Date(timeIntervalSince1970: Double(info.st_mtimespec.tv_sec))
-          if info.st_nlink == 1 || counted.insert(FileID(info)).inserted {
-            bytes += UInt64(info.st_blocks) * 512
+        if count == 0 { break }
+        var offset = 0
+        for _ in 0..<count {
+          let entry = UnsafeRawBufferPointer(rebasing: buffer[offset...])
+          let length = Int(entry.loadUnaligned(as: UInt32.self))
+          offset += length
+          // Darwin packs fields in attribute order, with 4-byte alignment:
+          // length, attribute_set_t, attrreference_t, dev, type, timespec, inode.
+          guard length >= 64, length <= entry.count,
+            entry.loadUnaligned(fromByteOffset: 4, as: UInt32.self) == request.commonattr,
+            entry.loadUnaligned(fromByteOffset: 32, as: dev_t.self) == device
+          else {
+            partial = true
+            continue
           }
-          // Go also writes trim.txt during housekeeping, even without cache hits.
-          if case .goBuild = kind, entry.fts_level == 1 { continue }
-          latestChange = max(latestChange ?? modified, modified)
-          if case .cargo = kind, entry.fts_level == 2, modified > (timing?.date ?? .distantPast),
-            let file = String(validatingCString: entry.fts_path),
-            file.hasPrefix(path + "/cargo-timings/cargo-timing"), file.hasSuffix(".html"),
-            let report = CargoTiming.read(file, date: modified)
-          {
-            timing = report
+          let type = entry.loadUnaligned(fromByteOffset: 36, as: UInt32.self)
+          let id = FileID(
+            device: parent.st_dev, inode: entry.loadUnaligned(fromByteOffset: 56, as: ino_t.self))
+          if type == VREG.rawValue {
+            guard length >= 76,
+              entry.loadUnaligned(fromByteOffset: 16, as: UInt32.self) == request.fileattr
+            else {
+              partial = true
+              continue
+            }
+            let links = entry.loadUnaligned(fromByteOffset: 64, as: UInt32.self)
+            if links == 1 || counted.insert(id).inserted {
+              bytes += entry.loadUnaligned(fromByteOffset: 68, as: UInt64.self)
+            }
+            if case .goBuild = kind, directory == path { continue }
+            let seconds = entry.loadUnaligned(fromByteOffset: 40, as: Int64.self)
+            let modified = Date(timeIntervalSince1970: Double(seconds))
+            latestChange = max(latestChange ?? modified, modified)
+            if timings, modified > (timing?.date ?? .distantPast),
+              let name = Self.name(entry, length), name.hasPrefix("cargo-timing"),
+              name.hasSuffix(".html"),
+              let report = CargoTiming.read(directory + "/" + name, date: modified)
+            {
+              timing = report
+            }
+          } else if type == VDIR.rawValue, !folderIDs.contains(id) {
+            guard let name = Self.name(entry, length) else {
+              partial = true
+              continue
+            }
+            pending.append(directory + "/" + name)
           }
-        case FTS_DNR, FTS_ERR, FTS_NS, FTS_DC:
-          partial = true
-        default:
-          break
         }
       }
-    } else {
-      partial = true
     }
     return StorageItem(
       kind: kind, path: path, bytes: bytes, latestChange: latestChange,
       partial: partial, timing: timing)
+  }
+
+  private static func name(_ entry: UnsafeRawBufferPointer, _ length: Int) -> String? {
+    let ref = entry.loadUnaligned(fromByteOffset: 24, as: attrreference_t.self)
+    let start = 24 + Int(ref.attr_dataoffset)
+    let end = start + Int(ref.attr_length)
+    guard start >= 64, end > start + 1, end <= length, entry[end - 1] == 0 else { return nil }
+    return String(validating: entry[start..<(end - 1)], as: UTF8.self)
+  }
+}
+
+extension StorageItem.Kind {
+  fileprivate var isCargo: Bool {
+    if case .cargo = self { return true }
+    return false
   }
 }

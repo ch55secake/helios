@@ -5,6 +5,7 @@ import Observation
 private struct Report: Sendable {
   let system: SystemMetrics
   let projects: [ProjectSummary]?
+  let roots: Set<String>?
   let level: PressureIndicator.Level
   let activity: Activity
 }
@@ -19,12 +20,15 @@ private actor Collector {
     let metrics = system.sample()
     indicator.update(.init(memory: metrics.pressure, thermal: metrics.thermal))
     var projects: [ProjectSummary]?
+    var roots: Set<String>?
     if let snapshot = try? Snapshot() {
       let readings = monitor.observe(snapshot)
+      roots = Set(readings.values.compactMap(\.association.root))
       if visible { projects = ProjectSummary.group(readings) }
     }
     return Report(
-      system: metrics, projects: projects, level: indicator.level, activity: monitor.activity)
+      system: metrics, projects: projects, roots: roots, level: indicator.level,
+      activity: monitor.activity)
   }
 }
 
@@ -33,6 +37,7 @@ final class Dashboard {
   private let collector = Collector()
   @ObservationIgnored private var timer: Task<Void, Never>?
   private var visible = false
+  let storage = StorageMonitor()
   private(set) var activeRoots: Set<String>?
   private(set) var level = PressureIndicator.Level.nominal
   private(set) var system: SystemMetrics?
@@ -53,7 +58,6 @@ final class Dashboard {
       schedule(after: 0)
     } else {
       page = .projects
-      activeRoots = nil
       projects = []
       system = nil
     }
@@ -70,10 +74,11 @@ final class Dashboard {
       let report = await collector.sample(visible: visible)
       guard !Task.isCancelled else { return }
       if level != report.level { level = report.level }
+      activeRoots = report.roots
+      storage.sample(activeRoots)
       if visible {
         system = report.system
         failed = report.projects == nil
-        activeRoots = report.projects.map { Set($0.flatMap(\.worktrees).compactMap(\.root)) }
         // Rank on opening, then keep existing rows under the pointer.
         let order = Dictionary(uniqueKeysWithValues: projects.enumerated().map { ($1.id, $0) })
         projects = (report.projects ?? []).sorted { lhs, rhs in

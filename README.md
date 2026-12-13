@@ -65,7 +65,9 @@ folder finishes. Drop Rust project folders onto the view or use the folder
 button to enter a path for this review.
 
 Use **Refresh** (⌘R) to measure again or the magnifying glass to reveal a
-folder in Finder. Choosing **Projects** or closing the menu stops the scan.
+folder in Finder. Helios checks at startup and every six hours, shows Rust
+first and keeps the last results in memory while refreshing. Closing the
+menu lets the scan finish; use Stop to cancel. The Storage icon warns at 100 GB.
 
 **Active** means Helios currently sees a process in the worktree, even if
 it's idle. **For review** shows Git targets where Helios has seen no process

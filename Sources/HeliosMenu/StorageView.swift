@@ -3,12 +3,9 @@ import SwiftUI
 
 struct StorageView: View {
   let dashboard: Dashboard
-  @ViewState private var roots: Set<String> = []
-  @ViewState private var observed: Set<String> = []
-  @ViewState private var items: [StorageItem] = []
-  @ViewState private var scan: Task<Void, Never>?
-  @ViewState private var started = Date.now
-  @ViewState private var message: String?
+  private var monitor: StorageMonitor { dashboard.storage }
+  private var items: [StorageItem] { monitor.items }
+  private var scan: String? { monitor.progress }
   @ViewState private var choosing = false
   @ViewState private var folder = ""
   @ViewState private var reviewOnly = false
@@ -66,19 +63,21 @@ struct StorageView: View {
       }
       Divider()
       HStack {
-        Label("Read-only", systemImage: "eye")
+        if monitor.warning {
+          Label("Over 100 GB", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+        }
         Spacer()
-        if let message {
+        if let message = monitor.message {
           Text(message)
-        } else if scan != nil {
+        } else if let scan {
           ProgressView().controlSize(.small)
-          Text("Scanning…")
+          Text(scan).lineLimit(1).truncationMode(.middle)
         } else if dashboard.activeRoots == nil {
           Text("Process data unavailable")
         } else if items.contains(where: \.partial) {
           Text("Some sizes are incomplete")
         } else {
-          Text("Scanned at \(started, style: .time)")
+          Text("Scanned at \(monitor.started, style: .time)")
         }
       }
       .font(.caption).foregroundStyle(.secondary)
@@ -90,12 +89,7 @@ struct StorageView: View {
       include(folders.map(\.path))
       return true
     }
-    .onAppear { refresh() }
-    .onChange(of: dashboard.activeRoots) {
-      // A build may have started and finished since we measured this target.
-      if let active = dashboard.activeRoots { observed.formUnion(active) }
-    }
-    .onDisappear { scan?.cancel() }
+    .onAppear { monitor.open(dashboard.activeRoots) }
   }
 
   private var header: some View {
@@ -105,19 +99,19 @@ struct StorageView: View {
       Spacer()
       Button("Add Project", systemImage: "folder.badge.plus") {
         choosing.toggle()
-        message = nil
+        monitor.message = nil
       }
       .labelStyle(.iconOnly)
       .help("Include a Rust project for this review")
       .disabled(scan != nil)
       if scan == nil {
-        Button("Refresh", systemImage: "arrow.clockwise") { refresh() }
-          .labelStyle(.iconOnly).help("Refresh").keyboardShortcut("r")
+        Button("Refresh", systemImage: "arrow.clockwise") {
+          monitor.refresh(dashboard.activeRoots ?? [])
+        }
+        .labelStyle(.iconOnly).help("Refresh").keyboardShortcut("r")
       } else {
         Button("Stop Scan", systemImage: "stop.circle") {
-          scan?.cancel()
-          scan = nil
-          message = "Scan stopped"
+          monitor.stop()
         }
         .labelStyle(.iconOnly).help("Stop scan")
       }
@@ -129,42 +123,22 @@ struct StorageView: View {
   private func addProject() {
     let path = (folder as NSString).expandingTildeInPath
     guard path.hasPrefix("/") else {
-      message = "Enter a full folder path"
+      monitor.message = "Enter a full folder path"
       return
     }
     include([path])
   }
 
   private func include(_ paths: [String]) {
-    roots.formUnion(paths)
     folder = ""
     choosing = false
     reviewOnly = false
-    refresh()
-  }
-
-  private func refresh() {
-    scan?.cancel()
-    observed = dashboard.activeRoots ?? []
-    roots.formUnion(observed)
-    started = .now
-    items = []
-    message = nil
-    scan = Task(priority: .utility) {
-      do {
-        try await StorageScan.run(roots: roots) { item in
-          if !Task.isCancelled { items.append(item) }
-        }
-      } catch {
-        guard !Task.isCancelled else { return }
-        message = "Couldn’t finish the scan"
-      }
-      if !Task.isCancelled { scan = nil }
-    }
+    monitor.refresh(dashboard.activeRoots ?? [], adding: paths)
   }
 
   private func isCandidate(_ item: StorageItem) -> Bool {
-    item.reviewCandidate(active: dashboard.activeRoots == nil ? nil : observed, now: started)
+    item.reviewCandidate(
+      active: dashboard.activeRoots == nil ? nil : monitor.observed, now: monitor.started)
   }
 
   private func summary(_ candidates: [StorageItem]) -> some View {
