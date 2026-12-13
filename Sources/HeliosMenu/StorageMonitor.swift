@@ -14,6 +14,10 @@ final class StorageMonitor {
   private(set) var warningText: String?
   var warning: Bool { warningText != nil }
   private var free: Double?
+  func buildWarning(root: String, now: Date) -> String? {
+    guard warning, (0...21600).contains(now.timeIntervalSince(started)) else { return nil }
+    return budget.warning(items, free: free, root: root)
+  }
   var budget = load("storageBudget", StorageBudget()) {
     didSet {
       save("storageBudget", budget)

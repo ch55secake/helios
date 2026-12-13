@@ -4,6 +4,7 @@ import SwiftUI
 struct NextBuildView: View {
   let root: String
   let system: SystemMetrics
+  let storage: StorageMonitor
   let back: () -> Void
   @ViewState private var plan: BuildPlan?
   @ViewState private var request = 0
@@ -37,7 +38,8 @@ struct NextBuildView: View {
   }
 
   private func details(_ plan: BuildPlan, now: Date) -> some View {
-    let (advice, reason) = plan.advice(system: system, now: now)
+    let (advice, reason) = plan.advice(
+      system: system, now: now, storageWarning: storage.buildWarning(root: root, now: now))
     return ScrollView {
       VStack(alignment: .leading, spacing: 7) {
         Group {

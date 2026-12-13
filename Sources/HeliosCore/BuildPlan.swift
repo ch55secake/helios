@@ -44,7 +44,9 @@ package struct BuildPlan: Sendable {
       && (capacity.map { (0...30).contains(now.timeIntervalSince($0.date)) } ?? true)
   }
 
-  package func advice(system: SystemMetrics, now: Date) -> (Advice, String) {
+  package func advice(system: SystemMetrics, now: Date, storageWarning: String? = nil) -> (
+    Advice, String
+  ) {
     let reason: String
     if system.thermal == .serious || system.thermal == .critical {
       reason = "This Mac is under thermal pressure."
@@ -52,6 +54,8 @@ package struct BuildPlan: Sendable {
       reason = "Memory pressure is elevated."
     } else if let battery = system.battery, !battery.pluggedIn, battery.percent <= 20 {
       reason = "Battery is low and power is disconnected."
+    } else if let storageWarning {
+      reason = "Storage: \(storageWarning). A remote build can limit local cache growth."
     } else if system.pressure == nil {
       return (.unknown, "Local memory pressure is unavailable.")
     } else {
