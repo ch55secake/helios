@@ -54,16 +54,18 @@ to its workloads.
 
 ## Review build storage
 
-Click **Storage** in the menu to scan active projects, their linked Git
-worktrees and the shared Go caches. **Add Project** includes another Rust
-project for this window only. Results appear as each folder finishes. Use
-**Refresh** (⌘R) to measure again or the magnifying glass to reveal a folder
-in Finder. Closing the window stops the scan.
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/helios-storage.png">
-  <img src="docs/helios-storage-light.png" width="720" alt="Storage review example: atlas has 31.25 GB of Rust targets, including 8.36 GB in old-parser for review. Shared Go caches use 4.56 GB.">
+  <img align="right" src="docs/helios-storage-light.png" width="340" alt="Storage in the Helios menu: atlas has 31.25 GB of Rust targets, including 8.36 GB in old-parser for review. Shared Go caches use 4.56 GB.">
 </picture>
+
+Choose **Storage** beside **Agents** to scan active projects, linked Git
+worktrees and shared Go caches right in the menu. Results appear as each
+folder finishes. Drop Rust project folders onto the view or use the folder
+button to enter a path for this review.
+
+Use **Refresh** (⌘R) to measure again or the magnifying glass to reveal a
+folder in Finder. Choosing **Projects** or closing the menu stops the scan.
 
 **Active** means Helios currently sees a process in the worktree, even if
 it's idle. **For review** shows Git targets where Helios has seen no process
@@ -81,6 +83,8 @@ and unknown activity from this filter. **Storage is read-only.**
   counts hard links once per scan. APFS clones can share blocks, so the total
   isn't an estimate of space you could recover. Custom cache locations aren't
   detected.
+
+<br clear="right">
 
 ## Reading the menu
 

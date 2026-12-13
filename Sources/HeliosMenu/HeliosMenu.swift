@@ -17,14 +17,6 @@ public struct HeliosMenu: Scene {
         .accessibilityLabel("Helios, \(String(describing: dashboard.level)) pressure")
     }
     .menuBarExtraStyle(.window)
-
-    Window("Helios Storage", id: StorageView.windowID) {
-      StorageView(dashboard: dashboard)
-    }
-    .defaultSize(width: 720, height: 610)
-    .windowResizability(.contentMinSize)
-    .defaultLaunchBehavior(.suppressed)
-    .restorationBehavior(.disabled)
   }
 }
 

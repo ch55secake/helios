@@ -5,7 +5,6 @@ import Observation
 private struct Report: Sendable {
   let system: SystemMetrics
   let projects: [ProjectSummary]?
-  let activeRoots: Set<String>?
   let level: PressureIndicator.Level
   let activity: Activity
 }
@@ -16,21 +15,16 @@ private actor Collector {
   private var system = SystemSampler()
   private var indicator = PressureIndicator()
 
-  func sample(visible: Bool, reviewingStorage: Bool) -> Report {
+  func sample(visible: Bool) -> Report {
     let metrics = system.sample()
     indicator.update(.init(memory: metrics.pressure, thermal: metrics.thermal))
     var projects: [ProjectSummary]?
-    var activeRoots: Set<String>?
     if let snapshot = try? Snapshot() {
       let readings = monitor.observe(snapshot)
       if visible { projects = ProjectSummary.group(readings) }
-      if visible || reviewingStorage {
-        activeRoots = Set(readings.values.compactMap(\.association.root))
-      }
     }
     return Report(
-      system: metrics, projects: projects, activeRoots: activeRoots, level: indicator.level,
-      activity: monitor.activity)
+      system: metrics, projects: projects, level: indicator.level, activity: monitor.activity)
   }
 }
 
@@ -38,14 +32,14 @@ private actor Collector {
 final class Dashboard {
   private let collector = Collector()
   @ObservationIgnored private var timer: Task<Void, Never>?
-  @ObservationIgnored var reviewingStorage = false
   private var visible = false
   private(set) var activeRoots: Set<String>?
   private(set) var level = PressureIndicator.Level.nominal
   private(set) var system: SystemMetrics?
   private(set) var projects: [ProjectSummary] = []
   private(set) var failed = false
-  var showingAgents = false
+  enum Page { case projects, agents, storage }
+  var page = Page.projects
 
   init() {
     schedule(after: 0)
@@ -58,7 +52,8 @@ final class Dashboard {
       timer?.cancel()
       schedule(after: 0)
     } else {
-      showingAgents = false
+      page = .projects
+      activeRoots = nil
       projects = []
       system = nil
     }
@@ -72,13 +67,13 @@ final class Dashboard {
         return
       }
       guard let self else { return }
-      let report = await collector.sample(visible: visible, reviewingStorage: reviewingStorage)
+      let report = await collector.sample(visible: visible)
       guard !Task.isCancelled else { return }
       if level != report.level { level = report.level }
-      if activeRoots != report.activeRoots { activeRoots = report.activeRoots }
       if visible {
         system = report.system
         failed = report.projects == nil
+        activeRoots = report.projects.map { Set($0.flatMap(\.worktrees).compactMap(\.root)) }
         // Rank on opening, then keep existing rows under the pointer.
         let order = Dictionary(uniqueKeysWithValues: projects.enumerated().map { ($1.id, $0) })
         projects = (report.projects ?? []).sorted { lhs, rhs in

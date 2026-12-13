@@ -2,7 +2,6 @@ import HeliosCore
 import SwiftUI
 
 struct StorageView: View {
-  static let windowID = "storage"
   let dashboard: Dashboard
   @ViewState private var roots: Set<String> = []
   @ViewState private var observed: Set<String> = []
@@ -11,37 +10,46 @@ struct StorageView: View {
   @ViewState private var started = Date.now
   @ViewState private var message: String?
   @ViewState private var choosing = false
+  @ViewState private var folder = ""
   @ViewState private var reviewOnly = false
 
   var body: some View {
     let candidates = items.filter(isCandidate)
     let groups = StorageGroup.group(reviewOnly ? candidates : items)
-    VStack(spacing: 0) {
+    VStack(spacing: 10) {
+      header
+      if choosing {
+        HStack {
+          TextField("Rust project folder (~/Projects/…)", text: $folder)
+            .onSubmit(addProject)
+          Button("Add", action: addProject).disabled(folder.isEmpty)
+        }
+      }
       summary(candidates)
       Divider()
-      List {
-        ForEach(groups, id: \.project) { group in
-          Section {
-            ForEach(group.items, id: \.path) { item in
-              StorageRow(item: item, active: dashboard.activeRoots, candidate: isCandidate(item))
-            }
-          } header: {
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 4) {
+          ForEach(groups, id: \.project) { group in
             HStack {
               if let project = group.project {
                 Label((project.path as NSString).lastPathComponent, systemImage: "folder.fill")
                   .help(project.path)
-                Text("· Rust targets").foregroundStyle(.secondary)
               } else {
                 Label("Shared Go caches", systemImage: "shippingbox")
               }
               Spacer()
               Text(size(group.bytes))
             }
-            .lineLimit(1)
+            .lineLimit(1).truncationMode(.middle)
+            .font(.callout.weight(.semibold)).padding(.vertical, 5)
+            ForEach(group.items, id: \.path) { item in
+              StorageRow(item: item, active: dashboard.activeRoots, candidate: isCandidate(item))
+              Divider()
+            }
           }
         }
       }
-      .listStyle(.inset)
+      .id(reviewOnly)
       .overlay {
         if groups.isEmpty {
           if scan != nil {
@@ -59,65 +67,80 @@ struct StorageView: View {
       Divider()
       HStack {
         Label("Read-only", systemImage: "eye")
-        if dashboard.activeRoots == nil { Text("· Process data unavailable") }
         Spacer()
         if let message {
           Text(message)
         } else if scan != nil {
           ProgressView().controlSize(.small)
           Text("Scanning…")
+        } else if dashboard.activeRoots == nil {
+          Text("Process data unavailable")
+        } else if items.contains(where: \.partial) {
+          Text("Some sizes are incomplete")
         } else {
           Text("Scanned at \(started, style: .time)")
         }
-        if items.contains(where: \.partial) { Text("· Some sizes are incomplete") }
       }
-      .font(.callout).foregroundStyle(.secondary)
-      .padding(.horizontal, 20).padding(.vertical, 10)
+      .font(.caption).foregroundStyle(.secondary)
     }
-    .frame(minWidth: 610, minHeight: 400)
-    .toolbar {
-      Button("Add Project…", systemImage: "folder.badge.plus") { choosing = true }
-        .help("Include a Rust project for this review")
-        .disabled(scan != nil)
+    .padding(.horizontal, 4)
+    .dropDestination(for: URL.self) { urls, _ in
+      let folders = urls.filter { $0.isFileURL && $0.hasDirectoryPath }
+      guard !folders.isEmpty else { return false }
+      include(folders.map(\.path))
+      return true
+    }
+    .onAppear { refresh() }
+    .onChange(of: dashboard.activeRoots) {
+      // A build may have started and finished since we measured this target.
+      if let active = dashboard.activeRoots { observed.formUnion(active) }
+    }
+    .onDisappear { scan?.cancel() }
+  }
+
+  private var header: some View {
+    HStack {
+      Button("Projects", systemImage: "chevron.backward") { dashboard.page = .projects }
+        .buttonBorderShape(.capsule)
+      Spacer()
+      Button("Add Project", systemImage: "folder.badge.plus") {
+        choosing.toggle()
+        message = nil
+      }
+      .labelStyle(.iconOnly)
+      .help("Include a Rust project for this review")
+      .disabled(scan != nil)
       if scan == nil {
         Button("Refresh", systemImage: "arrow.clockwise") { refresh() }
-          .keyboardShortcut("r")
+          .labelStyle(.iconOnly).help("Refresh").keyboardShortcut("r")
       } else {
         Button("Stop Scan", systemImage: "stop.circle") {
           scan?.cancel()
           scan = nil
           message = "Scan stopped"
         }
+        .labelStyle(.iconOnly).help("Stop scan")
       }
     }
-    .fileImporter(
-      isPresented: $choosing, allowedContentTypes: [.folder], allowsMultipleSelection: true
-    ) { result in
-      switch result {
-      case .success(let urls):
-        roots.formUnion(urls.map(\.path))
-        reviewOnly = false
-        refresh()
-      case .failure:
-        message = "Couldn’t open the selected folders"
-      }
+    .buttonStyle(.glass)
+    .overlay { Text("Storage").font(.headline) }
+  }
+
+  private func addProject() {
+    let path = (folder as NSString).expandingTildeInPath
+    guard path.hasPrefix("/") else {
+      message = "Enter a full folder path"
+      return
     }
-    .fileDialogMessage("Choose a Rust project containing Cargo.toml and a target folder.")
-    .onAppear {
-      dashboard.reviewingStorage = true
-      refresh()
-    }
-    .onChange(of: dashboard.activeRoots) {
-      // A build may have started and finished since we measured this target.
-      if let active = dashboard.activeRoots { observed.formUnion(active) }
-    }
-    .onDisappear {
-      scan?.cancel()
-      dashboard.reviewingStorage = false
-      roots = []
-      observed = []
-      items = []
-    }
+    include([path])
+  }
+
+  private func include(_ paths: [String]) {
+    roots.formUnion(paths)
+    folder = ""
+    choosing = false
+    reviewOnly = false
+    refresh()
   }
 
   private func refresh() {
@@ -146,10 +169,9 @@ struct StorageView: View {
 
   private func summary(_ candidates: [StorageItem]) -> some View {
     let total = (reviewOnly ? candidates : items).reduce(0) { $0 + $1.bytes }
-    return VStack(alignment: .leading, spacing: 12) {
+    return VStack(alignment: .leading, spacing: 8) {
       HStack {
-        Text(size(total)).font(.largeTitle.weight(.semibold))
-        Text(reviewOnly ? "for review" : "on disk").foregroundStyle(.secondary)
+        Text(size(total)).font(.title2.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
         Spacer()
         Picker("Show", selection: $reviewOnly) {
           Text("All").tag(false)
@@ -159,7 +181,8 @@ struct StorageView: View {
         .help("Rust targets with no observed process and no changes for 30 days")
       }
       if reviewOnly {
-        Text("Rust targets with no observed process and no file changes for at least 30 days.")
+        Text("Rust targets unchanged for 30 days with no process seen.")
+          .font(.caption)
           .foregroundStyle(.secondary)
       } else {
         let rust = items.filter { $0.project != nil }.reduce(0) { $0 + $1.bytes }
@@ -172,17 +195,17 @@ struct StorageView: View {
             Color.secondary.opacity(0.2)
           }
         }
-        .frame(height: 10).clipShape(.capsule).accessibilityHidden(true)
+        .frame(height: 7).clipShape(.capsule).accessibilityHidden(true)
         HStack(spacing: 8) {
-          Circle().fill(.orange).frame(width: 9)
+          Circle().fill(.orange).frame(width: 8, height: 8)
           Text("Rust targets · \(size(rust))")
-          Circle().fill(.blue).frame(width: 9).padding(.leading, 10)
-          Text("Shared Go caches · \(size(total - rust))")
+          Spacer(minLength: 0)
+          Circle().fill(.blue).frame(width: 8, height: 8)
+          Text("Shared Go · \(size(total - rust))")
         }
-        .font(.callout).fixedSize()
+        .font(.caption).lineLimit(1).minimumScaleFactor(0.8)
       }
     }
-    .padding(20)
   }
 }
 
@@ -192,59 +215,56 @@ private struct StorageRow: View {
   let candidate: Bool
 
   var body: some View {
-    HStack(spacing: 12) {
-      VStack(alignment: .leading, spacing: 5) {
-        HStack {
-          switch item.kind {
-          case .cargo(let project, let root):
-            Label((root as NSString).lastPathComponent, systemImage: "arrow.triangle.branch")
-              .lineLimit(1).truncationMode(.middle)
-            if active?.contains(root) == true {
-              Circle().fill(.green).frame(width: 8)
-              Text("Active").font(.callout)
-            } else if candidate {
-              Image(systemName: "clock").foregroundStyle(.orange)
-              Text("For review").font(.callout)
-            } else if active == nil || project == .isolatedCheckout(root) {
-              Text("Activity unknown").foregroundStyle(.secondary)
-            } else {
-              Text("No process seen").foregroundStyle(.secondary)
-            }
-          case .goBuild:
-            Label("Build cache", systemImage: "hammer")
-          case .goModules:
-            Label("Module cache", systemImage: "shippingbox")
-          }
-        }
-        .fontWeight(.medium)
-        HStack {
-          if let change = item.latestChange {
-            Text("Modified \(change.formatted(date: .abbreviated, time: .shortened))")
+    VStack(alignment: .leading, spacing: 3) {
+      HStack {
+        switch item.kind {
+        case .cargo(let project, let root):
+          Label((root as NSString).lastPathComponent, systemImage: "arrow.triangle.branch")
+            .lineLimit(1).truncationMode(.middle)
+          if active?.contains(root) == true {
+            Circle().fill(.green).frame(width: 8)
+            Text("Active").font(.callout)
+          } else if candidate {
+            Image(systemName: "clock").foregroundStyle(.orange)
+            Text("For review").font(.callout)
+          } else if active == nil || project == .isolatedCheckout(root) {
+            Text("Activity unknown").foregroundStyle(.secondary)
           } else {
-            Text("No modification date")
+            Text("No process seen").foregroundStyle(.secondary)
           }
-          if let timing = item.timing {
-            let duration = Duration.seconds(timing.seconds)
-            let time = duration.formatted(
-              .units(
-                allowed: [.minutes, .seconds], width: .narrow, fractionalPart: .show(length: 1)))
-            Text("· Recorded rebuild \(time)").help("Cargo timing from \(timing.date.formatted())")
-          }
+        case .goBuild:
+          Label("Build cache", systemImage: "hammer")
+        case .goModules:
+          Label("Module cache", systemImage: "shippingbox")
         }
-        .font(.callout).foregroundStyle(.secondary)
-        .padding(.leading, 22)
+        Spacer(minLength: 0)
+        Text(size(item.bytes)).monospacedDigit().fontWeight(.medium)
+          .fixedSize()
+        Button("Reveal in Finder", systemImage: "magnifyingglass") {
+          NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: item.path)])
+        }
+        .labelStyle(.iconOnly).buttonStyle(.borderless)
+        .help("Reveal \(item.path) in Finder")
       }
-      .help(item.path)
-      Spacer()
-      if item.partial { Text("Incomplete").foregroundStyle(.secondary) }
-      Text(size(item.bytes)).monospacedDigit().fontWeight(.medium)
-      Button("Reveal in Finder", systemImage: "magnifyingglass") {
-        NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: item.path)])
+      .font(.callout).lineLimit(1)
+      HStack {
+        if let change = item.latestChange {
+          Text("Modified \(change.formatted(date: .abbreviated, time: .shortened))")
+        } else {
+          Text("No modification date")
+        }
+        if item.partial { Text("· Incomplete") }
+        if let timing = item.timing {
+          let duration = Duration.seconds(timing.seconds)
+          let time = duration.formatted(
+            .units(allowed: [.minutes, .seconds], width: .narrow, fractionalPart: .show(length: 1)))
+          Text("· Rebuild \(time)").help("Cargo timing from \(timing.date.formatted())")
+        }
       }
-      .labelStyle(.iconOnly).buttonStyle(.borderless)
-      .help("Reveal \(item.path) in Finder")
+      .font(.caption).foregroundStyle(.secondary)
     }
-    .padding(.vertical, 6)
+    .padding(.vertical, 5)
+    .help(item.path)
   }
 }
 
