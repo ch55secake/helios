@@ -89,7 +89,10 @@ and unknown activity from this filter. **Storage is read-only.**
 ## Reading the menu
 
 The top of the menu shows system CPU, estimated memory use, memory pressure,
-thermal state and battery level when available. The menu bar icon fills as
+thermal state and battery level when available. On battery, the time below
+the percentage (for example, **≈7h 15m**) is macOS’s estimate based on recent
+power use. Helios checks it every 30 seconds and hides it while plugged in
+or when macOS is still calculating. The menu bar icon fills as
 memory or thermal pressure rises. An exclamation mark means either is critical.
 
 | Reading | What it means |

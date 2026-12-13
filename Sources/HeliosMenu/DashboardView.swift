@@ -63,12 +63,20 @@ struct DashboardView: View {
       }
       .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small)
       if let battery = dashboard.system?.battery {
-        Label(
-          "\(battery.percent)%",
-          systemImage: battery.pluggedIn ? "powerplug.fill" : battery.symbol
-        )
-        .font(.callout).foregroundStyle(.secondary)
-        .help(battery.pluggedIn ? "Connected to power" : "On battery")
+        VStack(alignment: .trailing, spacing: 1) {
+          Label(
+            "\(battery.percent)%",
+            systemImage: battery.pluggedIn ? "powerplug.fill" : battery.symbol
+          )
+          .font(.callout)
+          if let remaining = battery.remaining {
+            let time = remaining.formatted(.units(allowed: [.hours, .minutes], width: .narrow))
+            Text("≈\(time)").font(.caption).accessibilityLabel("About \(time) remaining")
+          }
+        }
+        .foregroundStyle(.secondary).fixedSize()
+        .accessibilityElement(children: .combine)
+        .help(battery.helpText)
       }
     }
     .padding(.horizontal, 6)
@@ -76,6 +84,13 @@ struct DashboardView: View {
 }
 
 extension Battery {
+  fileprivate var helpText: String {
+    if pluggedIn { return "Connected to power" }
+    guard let remaining else { return "On battery · Time estimate unavailable" }
+    let time = remaining.formatted(.units(allowed: [.hours, .minutes], width: .wide))
+    return "About \(time) remaining at recent power usage, estimated by macOS"
+  }
+
   fileprivate var symbol: String {
     let rounded = ((percent + 12) / 25) * 25
     return "battery.\(rounded)percent"

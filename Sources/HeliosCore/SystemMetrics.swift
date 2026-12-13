@@ -19,6 +19,16 @@ package enum MemoryPressure: Int32, Sendable {
 package struct Battery: Sendable {
   package let percent: Int
   package let pluggedIn: Bool
+  package var remaining: Duration? = nil
+
+  static func runtime(_ data: [String: Any]) -> Duration? {
+    // IOKit reports minutes, or -1 while it calculates a new estimate.
+    guard data[kIOPSPowerSourceStateKey] as? String == kIOPSBatteryPowerValue,
+      data[kIOPSIsChargingKey] as? Bool == false,
+      let minutes = data[kIOPSTimeToEmptyKey] as? Int, minutes > 0
+    else { return nil }
+    return .seconds(minutes * 60)
+  }
 
   static func current() -> Self? {
     guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
@@ -35,7 +45,8 @@ package struct Battery: Sendable {
       else { continue }
       return Self(
         percent: current * 100 / maximum,
-        pluggedIn: data[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue)
+        pluggedIn: data[kIOPSPowerSourceStateKey] as? String == kIOPSACPowerValue,
+        remaining: runtime(data))
     }
     return nil
   }
