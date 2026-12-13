@@ -1,7 +1,24 @@
 import Foundation
+import IOKit.ps
 import Testing
 
 @testable import HeliosCore
+
+@Test func runtimeRequiresADischargingBatteryAndAvailableEstimate() {
+  var data: [String: Any] = [
+    kIOPSPowerSourceStateKey: kIOPSBatteryPowerValue, kIOPSIsChargingKey: false,
+  ]
+  #expect(Battery.runtime(data) == nil)
+  data[kIOPSTimeToEmptyKey] = -1
+  #expect(Battery.runtime(data) == nil)
+  data[kIOPSTimeToEmptyKey] = 435
+  #expect(Battery.runtime(data) == .seconds(26_100))
+  data[kIOPSIsChargingKey] = true
+  #expect(Battery.runtime(data) == nil)
+  data[kIOPSIsChargingKey] = false
+  data[kIOPSPowerSourceStateKey] = kIOPSACPowerValue
+  #expect(Battery.runtime(data) == nil)
+}
 
 @Test func systemCPUIsNormalisedAcrossCounterWraps() {
   let old = CPUTicks(user: .max - 9, system: 1, idle: 20, nice: 0)
