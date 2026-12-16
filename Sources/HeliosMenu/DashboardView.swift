@@ -57,9 +57,15 @@ struct DashboardView: View {
       Group {
         Button("Agents", systemImage: "person.2") { dashboard.page = .agents }
           .help("Review Caelum sessions and process groups")
-        Button("Storage", systemImage: "internaldrive") { dashboard.page = .storage }
-          .help("Review Rust targets and shared Go caches")
-          .disabled(dashboard.system == nil)
+        Button(
+          "Storage",
+          systemImage: dashboard.storage.warning ? "exclamationmark.triangle.fill" : "internaldrive"
+        ) { dashboard.page = .storage }
+        .help(
+          dashboard.storage.warning
+            ? "Build storage exceeds 100 GB" : "Review Rust targets and shared Go caches"
+        )
+        .disabled(dashboard.system == nil)
       }
       .buttonStyle(.glass).buttonBorderShape(.capsule).controlSize(.small)
       if let battery = dashboard.system?.battery {
