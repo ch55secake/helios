@@ -1,6 +1,7 @@
 import Foundation
 import HeliosCore
 import Observation
+import UserNotifications
 
 // One scan at a time, independent of the menu's lifetime. Keep the previous
 // complete snapshot visible until its replacement is ready.
@@ -10,7 +11,51 @@ final class StorageMonitor {
   private(set) var started = Date.distantPast
   private(set) var observed: Set<String> = []
   private(set) var progress: String?
-  private(set) var warning = false
+  private(set) var warningText: String?
+  var warning: Bool { warningText != nil }
+  private var free: Double?
+  var budget = load("storageBudget", StorageBudget()) {
+    didSet {
+      save("storageBudget", budget)
+      warningText = budget.warning(items, free: free)
+    }
+  }
+  private(set) var rule = load("cacheRule", CacheRule(scopes: [], days: 7))
+  private(set) var history = load("cacheHistory", [String]())
+  var notify = load("storageNotifications", false) {
+    didSet { save("storageNotifications", notify) }
+  }
+  private static func load<T: Decodable>(_ key: String, _ fallback: T) -> T {
+    guard let data = UserDefaults.standard.data(forKey: key) else { return fallback }
+    return (try? JSONDecoder().decode(T.self, from: data)) ?? fallback
+  }
+  private func save<T: Encodable>(_ key: String, _ value: T) {
+    UserDefaults.standard.set(try? JSONEncoder().encode(value), forKey: key)
+  }
+  func configure(_ scopes: [CacheScope], days: Int) {
+    rule = CacheRule(scopes: scopes, days: days)
+    save("cacheRule", rule)
+  }
+  func notifications(_ enabled: Bool) {
+    guard enabled else {
+      notify = false
+      return
+    }
+    Task {
+      notify =
+        (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert]))
+        == true
+    }
+  }
+  private func announce(_ text: String) {
+    guard notify else { return }
+    let content = UNMutableNotificationContent()
+    content.title = "Helios Storage"
+    content.body = text
+    UNUserNotificationCenter.current().add(
+      UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil),
+      withCompletionHandler: nil)
+  }
   var message: String?
   @ObservationIgnored private var scan: Task<Void, Never>?
   @ObservationIgnored private var roots: Set<String> = []
@@ -25,7 +70,7 @@ final class StorageMonitor {
     if !active.isSubset(of: observed) { observed.formUnion(active) }
     if scan != nil { duringScan.formUnion(active) }
     if Date.now.timeIntervalSince(lastAttempt) >= 6 * 3600, scan == nil {
-      refresh(active)
+      refresh(active, scheduled: true)
     }
   }
 
@@ -48,14 +93,16 @@ final class StorageMonitor {
     message = "Scan stopped"
   }
 
-  func refresh(_ active: Set<String>, adding: [String] = []) {
+  func refresh(_ active: Set<String>, adding: [String] = [], scheduled: Bool = false) {
     guard !cleaning else { return }
     scan?.cancel()
     roots.formUnion(observed)
     roots.formUnion(active)
     roots.formUnion(adding)
+    roots.formUnion(rule.scopes.map(\.root))
     duringScan = active
-    lastAttempt = .now
+    let began = Date.now
+    if scheduled { lastAttempt = began }
     message = nil
     progress = "Finding folders…"
     let streaming = started == .distantPast
@@ -77,13 +124,31 @@ final class StorageMonitor {
           guard !Task.isCancelled else { return }
           next.append(item)
           if streaming { self.items.append(item) }
-          if next.reduce(0, { $0 + $1.bytes }) >= 100_000_000_000 { self.warning = true }
         }
         try Task.checkCancellation()
-        started = lastAttempt
+        started = began
         items = next
+        let protected = observed.union(duringScan)
         observed = duringScan
-        warning = next.reduce(0, { $0 + $1.bytes }) >= 100_000_000_000
+        let old = warningText
+        let disk = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
+        if let available = disk?[.systemFreeSize] as? NSNumber,
+          let capacity = disk?[.systemSize] as? NSNumber, capacity.doubleValue > 0
+        {
+          free = available.doubleValue * 100 / capacity.doubleValue
+        } else {
+          free = nil
+        }
+        warningText = budget.warning(next, free: free)
+        if let warningText, old != warningText { announce(warningText) }
+        if scheduled, !rule.scopes.isEmpty, current != nil {
+          let scopes = rule.candidates(items: next, protected: protected)
+          if !scopes.isEmpty {
+            scan = nil
+            clean([], automatic: scopes)
+            return
+          }
+        }
       } catch {
         guard !Task.isCancelled else { return }
         message = "Couldn’t finish the scan"
@@ -93,23 +158,40 @@ final class StorageMonitor {
     }
   }
 
-  func clean(_ previews: [CachePreview]) {
+  func clean(_ previews: [CachePreview], automatic: [CacheScope] = []) {
     guard scan == nil, !cleaning else { return }
     cleaning = true
     progress = "Cleaning…"
     message = nil
     Task(priority: .utility) {
       var count = 0
-      for preview in previews {
-        guard current?.contains(preview.scope.root) == false else { continue }
+      var bytes: UInt64 = 0
+      let scopes = automatic.isEmpty ? previews.map(\.scope) : automatic
+      for scope in scopes {
+        guard current?.contains(scope.root) == false else { continue }
         do {
+          let preview: CachePreview
+          if let manual = previews.first(where: { $0.scope == scope }) {
+            preview = manual
+          } else {
+            guard rule.scopes.contains(scope), !observed.contains(scope.root) else { continue }
+            preview = try await scope.preview(days: rule.days)
+            guard !observed.contains(scope.root), current != nil else { continue }
+          }
           try await preview.scope.clean(preview)
+          bytes += preview.bytes
           count += 1
         } catch { continue }
       }
       cleaning = false
-      refresh(current ?? [])
-      message = "Cleaned \(count) of \(previews.count) caches"
+      progress = nil
+      if count > 0 || automatic.isEmpty { refresh(current ?? []) }
+      let result =
+        "Cleaned \(count) of \(scopes.count) · \(bytes.formatted(.byteCount(style:.file))) allocated"
+      message = result
+      history = Array((["\(Date.now.formatted()) · \(result)"] + history).prefix(10))
+      save("cacheHistory", history)
+      if count > 0 { announce(result) }
     }
   }
 }

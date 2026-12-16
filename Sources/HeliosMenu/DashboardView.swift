@@ -62,8 +62,7 @@ struct DashboardView: View {
           systemImage: dashboard.storage.warning ? "exclamationmark.triangle.fill" : "internaldrive"
         ) { dashboard.page = .storage }
         .help(
-          dashboard.storage.warning
-            ? "Build storage exceeds 100 GB" : "Review Rust targets and shared Go caches"
+          dashboard.storage.warningText ?? "Review Rust targets and shared Go caches"
         )
         .disabled(dashboard.system == nil)
       }

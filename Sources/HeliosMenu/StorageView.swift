@@ -74,8 +74,8 @@ struct StorageView: View {
       HStack {
         Button("Cleanup…") { managing = true }
           .disabled(scan != nil)
-        if monitor.warning {
-          Label("Over 100 GB", systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+        if let warning = monitor.warningText {
+          Label(warning, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
         }
         Spacer()
         if let message = monitor.message {
