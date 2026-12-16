@@ -16,8 +16,11 @@ final class StorageMonitor {
   @ObservationIgnored private var roots: Set<String> = []
   @ObservationIgnored private var lastAttempt = Date.distantPast
   @ObservationIgnored private var duringScan: Set<String> = []
+  @ObservationIgnored private var current: Set<String>?
+  private(set) var cleaning = false
 
   func sample(_ active: Set<String>?) {
+    current = active
     guard let active else { return }
     if !active.isSubset(of: observed) { observed.formUnion(active) }
     if scan != nil { duringScan.formUnion(active) }
@@ -37,6 +40,7 @@ final class StorageMonitor {
   }
 
   func stop() {
+    guard !cleaning else { return }
     scan?.cancel()
     scan = nil
     progress = nil
@@ -45,6 +49,7 @@ final class StorageMonitor {
   }
 
   func refresh(_ active: Set<String>, adding: [String] = []) {
+    guard !cleaning else { return }
     scan?.cancel()
     roots.formUnion(observed)
     roots.formUnion(active)
@@ -85,6 +90,26 @@ final class StorageMonitor {
       }
       progress = nil
       scan = nil
+    }
+  }
+
+  func clean(_ previews: [CachePreview]) {
+    guard scan == nil, !cleaning else { return }
+    cleaning = true
+    progress = "Cleaning…"
+    message = nil
+    Task(priority: .utility) {
+      var count = 0
+      for preview in previews {
+        guard current?.contains(preview.scope.root) == false else { continue }
+        do {
+          try await preview.scope.clean(preview)
+          count += 1
+        } catch { continue }
+      }
+      cleaning = false
+      refresh(current ?? [])
+      message = "Cleaned \(count) of \(previews.count) caches"
     }
   }
 }
