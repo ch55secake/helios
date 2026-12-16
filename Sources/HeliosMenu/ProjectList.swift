@@ -4,11 +4,12 @@ import SwiftUI
 struct ProjectList: View {
   let projects: [ProjectSummary]
   let system: SystemMetrics
+  let storage: StorageMonitor
   @ViewState private var planning: String?
 
   var body: some View {
     if let planning {
-      NextBuildView(root: planning, system: system) { self.planning = nil }
+      NextBuildView(root: planning, system: system, storage: storage) { self.planning = nil }
     } else {
       projectList
     }

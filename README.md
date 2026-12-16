@@ -131,7 +131,7 @@ between samples.
 Choose **Next Build** beside **Projects**, then pick a worktree. Helios
 suggests building locally, waiting, or considering Aegis through
 [Nova](https://github.com/ch55secake/nova). It explains the suggestion using
-thermal state, memory pressure and battery power. It never starts or moves a
+thermal state, memory pressure, battery power and storage. It never starts or moves a
 build.
 
 For the optional remote check, register `aegis` with `nova builders add aegis`
@@ -149,7 +149,9 @@ latest completed run for this exact worktree succeeded. Different commands
 can have different costs, so these measurements don't predict a speedup.
 
 Helios considers Aegis when this Mac has elevated thermal or memory pressure,
-or is on battery at 20% or below. It requires a successful run within seven
+is on battery at 20% or below, or a scan from the last six hours shows a
+storage warning. Project limits apply only to that project's worktrees;
+total and free-space limits apply across projects. It requires a successful run within seven
 days, room under this Mac's Nova job limit, no reservation for that worktree
 and a matching Aegis sample below 75% CPU and 85% memory use. Capacity expires
 after 30 seconds. Use **Refresh** to check again.

@@ -30,7 +30,7 @@ struct DashboardView: View {
               "Processes unavailable", systemImage: "exclamationmark.circle",
               description: Text("Helios will retry on the next sample."))
           } else {
-            ProjectList(projects: dashboard.projects, system: system)
+            ProjectList(projects: dashboard.projects, system: system, storage: dashboard.storage)
           }
         } else {
           ProgressView("Sampling workloads…").frame(maxHeight: .infinity)

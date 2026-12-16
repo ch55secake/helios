@@ -26,6 +26,21 @@ private func plan(
     capacity: AegisCapacity(date: now.addingTimeInterval(-age), cpu: cpu, memory: memory))
 }
 
+@Test func storageAdviceScopesProjectBudgetsAndHonorsCapacity() {
+  let budget = StorageBudget()
+  let targets = ["/repo", "/linked"].map { root in
+    StorageItem(
+      kind: .cargo(project: .gitDirectory("/repo/.git"), checkout: root), path: root + "/target",
+      bytes: 26_000_000_000, latestChange: now, partial: false, timing: nil)
+  }
+  #expect(budget.warning(targets, free: 50, root: "/other") == nil)
+  #expect(budget.warning(targets, free: 15, root: "/other") != nil)
+  let warning = budget.warning(targets, free: 50, root: "/linked")
+  #expect(plan().advice(system: system(), now: now, storageWarning: warning).0 == .considerAegis)
+  #expect(plan(busy: true).advice(system: system(), now: now, storageWarning: warning).0 == .wait)
+  #expect(plan(age: 31).advice(system: system(), now: now, storageWarning: warning).0 == .wait)
+}
+
 @Test func nextBuildWeighsPowerAndLocalPressure() {
   let ready = plan(jobs: 1)
   #expect(ready.advice(system: system(), now: now).0 == .local)
