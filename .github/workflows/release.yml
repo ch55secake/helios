@@ -17,20 +17,20 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
-  release:
+  build:
     needs: ci
     if: github.ref == 'refs/heads/main' && github.event.repository.private == false
     runs-on: xcode-27
     permissions:
-      contents: write
+      contents: read
     concurrency: helios-release
     outputs:
-      published: ${{ steps.publish.outputs.published }}
+      version: ${{ steps.publish.outputs.version }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - name: Publish current main
+      - name: Build current main
         id: publish
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,17 +40,44 @@ jobs:
             echo "Superseded by a newer commit"
             exit 0
           fi
+          if git tag --points-at HEAD | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Already tagged. Rerun the original failed job to resume."
+            exit 0
+          fi
           version=$(git tag | python3 scripts/version.py "$VERSION")
           bash scripts/build.sh "$version"
           bash scripts/package.sh build/Helios.app "$version"
-          cd dist
-          gh release create "v$version" --target "$GITHUB_SHA" --generate-notes \
-            --title "$version" "Helios-v$version-aarch64.dmg" checksums.txt
-          echo 'published=true' >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.publish.outputs.version != ''
+        with:
+          name: helios
+          path: dist/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: needs.build.outputs.version != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: helios
+          path: dist
+      - uses: ch55secake/conflux@186b840c2b20c55af2e2f1f89441bd5905d24cf5
+        with:
+          tag: v${{ needs.build.outputs.version }}
+          title: ${{ needs.build.outputs.version }}
+          create-tag: 'true'
+          publish: 'true'
 
   homebrew:
     needs: release
-    if: needs.release.outputs.published == 'true'
     runs-on: ubuntu-latest
     permissions: {}
     steps:

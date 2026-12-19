@@ -1,0 +1,9 @@
+repository = "ch55secake/helios"
+[artifacts]
+checksums = "checksums.txt"
+[artifacts.files]
+desktop = "Helios-v{version}-aarch64.dmg"
+[homebrew]
+tap = "ch55secake/homebrew-tap"
+cask = "Casks/helios.rb"
+branch = "automation/helios-cask"
